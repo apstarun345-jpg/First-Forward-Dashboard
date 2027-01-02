@@ -74,13 +74,6 @@ html:not([data-theme="dark"]) .msp-in .msp-disp-box table thead th { background:
 html:not([data-theme="dark"]) .msp-in .pi-boxes > * { border-radius: 16px !important; }
 
 /* ── 📊 Daily issuance: every date under its bar (vertical), class colours from the series ── */
-.msp-iss-box .vbars { padding-bottom: 46px !important; }
-.msp-iss-box .vbars > .legend { margin-top: 50px !important; }   /* v3.125.1102 — the legend sat on top of the date labels */
-.msp-iss-box .vcol-label { writing-mode: vertical-rl; transform: rotate(180deg); height: 42px !important; bottom: -46px !important; overflow: visible !important; visibility: visible !important; white-space: nowrap !important; font-size: 10px !important; line-height: 1 !important; }
-.msp-iss-box .vcol-label.lbl-hide { visibility: visible !important; }
-.msp-iss-chip.vc4 { background: #dbeafe !important; color: #1e40af !important; }
-.msp-iss-chip.vc20 { background: #ffedd5 !important; color: #c2410c !important; }
-.msp-iss-chip.vc5p { background: #fed7aa !important; color: #7c2d12 !important; }
 /* sticky header needs a non-scrolling #main on this page (overflow-x hidden made #main its own scroll box) */
 #main:has(> .page-masterSearch) { overflow-x: clip !important; overflow-y: visible !important; }
 
@@ -244,6 +237,7 @@ html:not([data-theme="dark"]) .msp-in > .msp-prof:not(.msp-v3) > .msp-det, html:
 .opa-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .opa-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; background: #f1f5f9; color: #334155; }
 .opa-badge.gv { background: #dcfce7; color: #166534; } .opa-badge.ff { background: #dbeafe; color: #1e3a8a; } .opa-badge.role { background: #e0f2fe; color: #075985; }
+.opa-badge.life.back { background: #ccfbf1; color: #115e59; } .opa-badge.life.idle { background: #fff1e6; color: #9a3412; }
 .opa-badge.act i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .opa-badge.act.green { background: #ecfdf5; color: #047857; } .opa-badge.act.amber { background: #fffbeb; color: #b45309; } .opa-badge.act.red { background: #fef2f2; color: #b91c1c; }
 .opa-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
@@ -317,6 +311,9 @@ html:not([data-theme="dark"]) .msp-in #msp-extras .card, html:not([data-theme="d
 .msp-in .msp-kpi.k3 .msp-cls-line:has(.msp-cov.r)::after { background: #fecaca; } .msp-in .msp-kpi.k3 .msp-cls-line:has(.msp-cov.o)::after, .msp-in .msp-kpi.k3 .msp-cls-line:has(.msp-cov.a)::after { background: #fde68a; }
 /* ── v3.125.781 — compact boxes, horizontal Last dispatch, small KYC, section headings, timeline ── */
 html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni { gap: 10px !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+/* v3.125.1124 — a small window or a tablet: two boxes in a row (they stayed four and were cut), one on a narrow one */
+@media (max-width: 1100px) { html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+@media (max-width: 600px) { html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni { grid-template-columns: minmax(0, 1fr) !important; } }
 html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi { padding: 11px 14px !important; border-radius: 16px !important; }
 html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi > small:first-child { font-size: 11px !important; margin-bottom: 2px !important; }
 .msp-in .msp-kpi .rc-tile { padding: 5px 4px !important; } .msp-in .msp-kpi .rc-tile b { font-size: 18px !important; }
@@ -332,6 +329,10 @@ html:not([data-theme="dark"]) .msp-in .msp-kpis.msp-uni > .msp-kpi > small:first
 /* Last dispatch — horizontal cards, full width */
 html body .mp-kpis.msp-kpis.msp-uni > .msp-disp-box:not(.msp-kyc-box) { grid-column: 1 / -1 !important; }
 html body .mp-kpis.msp-kpis.msp-uni > .msp-kyc-box { grid-column: span 1 !important; }
+/* v3.125.1125 — KYC takes the full row in a small window; a percentage never breaks over lines, its count goes below when there is no room */
+@media (max-width: 1100px) { html body .mp-kpis.msp-kpis.msp-uni > .msp-kyc-box { grid-column: 1 / -1 !important; } }
+.msp-kyc-box .kyc-tc { flex-wrap: wrap; column-gap: 6px; row-gap: 0; min-width: 0; } .msp-kyc-box .kyc-tc .kyc-pct, .msp-kyc-box .kyc-tc .kyc-cnt { white-space: nowrap; }
+.msp-kyc-box .kyc-trow { grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr) !important; } .msp-kyc-box .kyc-trow > :first-child { min-width: 52px; }
 .msp-disp-sub:has(.dh-strip) > .dtb-wrap { display: none !important; }
 /* v3.125.1036 — each dispatch is a small ruled table: date in bold on a tinted head, light lines between rows and columns, total at the foot */
 .dh-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(262px, 1fr); gap: 12px; overflow-x: auto; padding: 6px 2px 8px; scroll-snap-type: x proximity; }
@@ -342,6 +343,11 @@ html body .msp-kpi.msp-disp-box .dh-h b { display: inline !important; margin: 0 
 .dh-th > span, .dh-r > span { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 5px 6px; } .dh-th > span + span, .dh-r > span + span { border-left: 1px solid var(--dl); }
 .dh-th { font-size: 12px; font-weight: 800; color: var(--muted, #475569); background: color-mix(in srgb, var(--text, #0f172a) 3%, var(--card, #fff)); } .dh-th > span { text-transform: none; letter-spacing: 0; }
 .dh-r .n { font-weight: 800; font-variant-numeric: tabular-nums; } .dh-r .n.d { color: #1e3a8a; }
+/* v3.125.1126 — the result (Done) sits under the class when there is no room beside it, never one letter per line */
+.dh-r > span:first-child { flex-wrap: wrap; gap: 3px 6px; } html body .msp-kpi.msp-disp-box .dh-r .dtb-res { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; flex: none; margin: 0 !important; }
+/* v3.125.1127 — a count is never cut in two */
+html body .msp-kpi.msp-disp-box .dtb-team { display: inline-block !important; white-space: nowrap !important; }
+html body .msp-kpi.msp-disp-box .dh-r .dtb-b, html body .msp-kpi.msp-disp-box .dh-r .n { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; } html body .msp-kpi.msp-disp-box .dh-r .dtb-b { flex: none; padding-left: 6px !important; padding-right: 6px !important; } .dh-r > span + span { padding-left: 3px; padding-right: 3px; }
 html body .msp-kpi.msp-disp-box .dh-r .dsp-pill { padding: 2px 10px; } .dh-r .dsp-pill i { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
 .dh-r .dtb-b { border: 0; border-radius: 8px; padding: 2px 10px; min-width: 38px; font-size: 14px; font-weight: 800; cursor: pointer; } .dh-r .dtb-b.iss { background: #dcfce7; color: #166534; } .dh-r .dtb-b.stk { background: #ffedd5; color: #9a3412; } .dh-r .dtb-b.zero { background: none; color: var(--muted, #64748b); }
 .dh-r.t { margin-top: auto; border-top: 1.5px solid var(--dl); border-bottom: 0; background: color-mix(in srgb, #1d4ed8 5%, var(--card, #fff)); font-weight: 800; } .dh-r.t > span + span { font-size: 15px; } .dh-r.t .d { color: #1e3a8a; } .dh-r.t .u { color: #166534; } .dh-r.t .l { color: #9a3412; }
@@ -461,3 +467,10 @@ html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb-res.no { background: #3b
 .tlx-h > span { white-space: nowrap; } .tlx-h svg { flex: none; } .tlx-m { margin-left: auto; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .tlx-n { display: block; font-size: 26px; line-height: 1.1; font-weight: 800; color: var(--ink, inherit); font-variant-numeric: tabular-nums; }
 .tlx .cg { margin-top: 4px; } .tlx .msp-mini-tail { margin-top: 4px !important; }
+/* 🗄️ v3.125.1114/1115 — last 12 months strip in Daily issuance */
+.msp-year-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.msp-fact { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; text-transform: none; letter-spacing: 0; }
+.msp-fact.good { background: #dcfce7; color: #166534; } .msp-fact.warn { background: #fef3c7; color: #92400e; } .msp-fact.bad { background: #fee2e2; color: #991b1b; }
+html[data-theme='dark'] .msp-fact { background: rgba(148, 163, 184, .15); color: #e2e8f0; }
+/* v3.125.1136 — the team boxes show their whole name (they were cut to "Ina…") */
+.msp-seg-ag { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } .msp-seg-a small { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.25; }

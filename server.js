@@ -18,6 +18,7 @@ import { robotAsk, ASK_PATH } from './robot-ask.js';
 import './robotSay.js';
 import { Readable } from 'node:stream';
 import { createMenu } from './telegram-menu.js';
+import { createDriveBackup } from './drive-backup.js';
 import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
 import { createBotData, clsOf, addDays as botDayAdd, monthEnd as botMonthEnd } from './bot-data.js';
 import { xlsxFile, pdfFile } from './bot-files.js';
@@ -45,6 +46,8 @@ import { once } from 'node:events';
 import path from 'node:path';
 import { en } from './enText.js';
 import * as payoutCore from './payout-core.js';
+import { countsFromApn, gvCounter, personMonths } from './month-counts.js';
+import { buildLife, clipLife, lifeFinder, hadTagsBefore } from './agent-life.js';
 import { createGvTagApi } from './gv-tag-api.js';
 import { describeArrival, arrivalNotification, gvMasterArrival, tollArrival, tollClassCounts } from './data-arrival.js';
 import { stockOutRows, stockOutNotification, eirLateDay, eirLateNotification, newAgentIds, newAgentsNotification } from './data-alerts.js';
@@ -70,7 +73,7 @@ import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS, MAX_QTY as LEDGER_MAX_QTY } from './dispatch-ledger.js';
 import { buildTagStory, createStoryCache, storyQuery } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
-import { createChassisService } from './chassis-closure.js';
+import { createChassisService, flatTable as chassisFlat } from './chassis-closure.js';
 import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './complaints-sheet.js';
 import { createGuard, parseCourier, courierState, missingParcels, matchParcels, tabNames, prevYm, dayRule, importRule, dropRule, masterRule, dayKey as guardDay, istHour as guardHour, nice as guardNice, STATUS as PARCEL_STATUS } from './sheet-guard.js';
 import { createTihSheetService } from './tih-sheet.js';
@@ -82,7 +85,7 @@ import { WAYS as REM_WAYS, domOf as remDom, dueAt as remDue, isOpen as remOpen, 
 import { mergeLines, addSheetLines, linesFromSheet, historyIndex, repeatOf, repeatText } from './item-history.js';
 import { trackItems, expandRange as trackRange, TRACK_MAX } from './tag-track.js';
 import { officeSent, officeForecast, FC as OFFICE_FC } from './office-forecast.js';
-import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
+import { createStockAgeBuilder, normBarcode as saNormBarcode, summaryOf as stockAgeSummary, tagsFor as stockAgeTags, reconFor as stockAgeRecon, heldUnique as stockAgeHeldUnique, asOnDayOf as stockAgeAsOnDay, personalStock, personalClassStockByAgent, mapRows as stockMapRows, mapBucketOf as stockMapBucketOf, gvOnlySummary as stockGvOnlySummary, homeSplit as stockHomeSplit, followupAgeByAgent, snapshotLine, totalsFor as stockAgeTotals, runStepsAsync } from './stock-age.js';
 import { createIssuedStore, diffLeft, applyResolved, deriveTagId, digits as ibDigits } from './issuedBarcodes.js';
 import { loadFfDispatchRows, loadGvDispatchRows, isDirect as dispatchIsDirect, directLabel as dispatchDirectLabel } from './dispatch-report.js';
 import { parseAnyFile, cleanAddressText } from './address-import.js';
@@ -265,7 +268,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'courier-compare.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'reminder-core.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'agent-life.js', 'courier-compare.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'reminder-core.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -2376,10 +2379,11 @@ async function readSignedCopy(req) {
   if (!verifyCopy(process.env.APPS_SCRIPT_SECRET, req.headers['x-ff-time'], raw, req.headers['x-ff-sign'])) throw new HttpError(401, 'The signature is not valid.');
   try { return JSON.parse(raw); } catch { throw new HttpError(400, 'Invalid JSON'); }
 }
-function readBody(req) {
+function readBody(req, max) {
+  const limit = Number(max) > 0 ? Number(max) : MAX_BODY;
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { reject(new Error('Body too large')); req.destroy(); return; } chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('Body too large')); req.destroy(); return; } chunks.push(c); });
     req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new Error('Invalid JSON')); } });
     req.on('error', reject);
   });
@@ -9058,7 +9062,7 @@ function robotInsights(rows) {
     if (v >= 10) { let b = 0; for (const [d, n] of a.days) if (d !== last && n > b) b = n; if (b && v > b) rec.push({ a, v, b }); }
     const before = a.cur - (a.days.get(last) || 0); const th2 = [100, 250, 500, 1000, 2000].filter((x) => before < x && a.cur >= x).pop(); if (th2) mile.push({ a, th: th2 });
     if (v) { const ds = [...a.days.keys()].filter((d) => d < last).sort(); const pd = ds[ds.length - 1]; if (pd && (Date.parse(last) - Date.parse(pd)) / 864e5 >= 8) back.push({ a, gap: Math.round((Date.parse(last) - Date.parse(pd)) / 864e5) - 1, v }); }
-    const ds0 = [...a.days.keys()].sort()[0]; if (ds0 && (Date.parse(last) - Date.parse(ds0)) / 864e5 <= 2 && (Date.parse(ds0) - Date.parse(firstDate)) / 864e5 > 20) fresh.push({ a, d: ds0, n: a.cur });
+    const ds0 = [...a.days.keys()].sort()[0]; if (ds0 && (Date.parse(last) - Date.parse(ds0)) / 864e5 <= 2 && (Date.parse(ds0) - Date.parse(firstDate)) / 864e5 > 20 && !lifeOld(a.ch, a.id, a.name, ds0)) fresh.push({ a, d: ds0, n: a.cur });
   }
   if (rec.length) push(`rec:${last}`, `🏅 Record toda: ${rec.sort((x, y) => y.v - x.v)[0].a.name}`, rec.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.v)} (pichla best ${rbFmt(x.b)})`)));
   if (mile.length) push(`mile:${last}`, `💯 Milestone: ${mile.sort((x, y) => y.th - x.th)[0].a.name} crossed ${rbFmt(mile[0].th)}`, mile.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.th)} passed (now ${rbFmt(x.a.cur)})`)));
@@ -11845,7 +11849,17 @@ async function eirRawRows(from, to, opts = {}) {
 // mit jaati hai → pehle har deploy ke baad har agent ki "Full data" list 90 s+ Google se aati thi. Ab boot par sheet se wapas.
 const EIR_SNAP_TAB = 'CACHE_EIRRAW';
 const eirSnap = { savedAt: 0, loadedAt: 0, sig: '', loaded: 0, days: 0, err: '' };
-async function eirRawSnapSave() {
+// 2 Jan — one save at a time: after a start every open profile asked for it, and 20 saves ran together, each with its own ~11 MB copy of the same days
+let eirSnapSavingP = null;
+function eirRawSnapSave() { return (eirSnapSavingP ||= eirRawSnapSaveInner().finally(() => { eirSnapSavingP = null; })); }
+// … and the missing days are filled by one background run per range, however many profiles are open
+const EIR_FILLING = new Map();
+function eirRawFill(from, to) {
+  const k = `${from}|${to}`; if (EIR_FILLING.has(k)) return EIR_FILLING.get(k);
+  const p = eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave()).catch(() => {}).finally(() => EIR_FILLING.delete(k));
+  EIR_FILLING.set(k, p); return p;
+}
+async function eirRawSnapSaveInner() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
   // v3.125.815 — the OOM kills came right after "EIR raw snapshot sheet me" at boot (it re-saved what had just been restored: 12 MB base64 + JSON copies on top of ~400 MB).
   //   No save in the first 10 min after start, and only below 360 MB.
@@ -13455,6 +13469,89 @@ async function handleApi(req, res, url) {
   if (p === '/api/robot/onair' && method === 'GET') { // 🤫 is he on a call? null = not known
     requireAdmin(user); return sendJson(res, 200, { on: SITE_COPY ? await macOnAir() : await robotVoiceFar.onAir() }, { 'Cache-Control': 'private, no-store' });
   }
+  // 🗄️ v3.125.1113 — tag-level archive status (Mac): months saved per source; admin can start a run
+  if (p === '/api/raw-archive') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    if (!SITE_COPY) return sendJson(res, 200, { ok: true, on: false, months: {} });
+    if (method === 'POST') {
+      requireAdmin(user);
+      const b = await readBody(req, 4096).catch(() => ({}));
+      if (b && b.drive === 'run') { driveBackup.run(); return sendJson(res, 200, { ok: true, running: true }); }
+      if (b && b.drive === 'restore') return sendJson(res, 200, { ok: true, ...(await driveBackup.restore({ all: false })) });
+      if (!rawArch.running) rawArchRun().catch(() => {}); return sendJson(res, 200, { ok: true, running: true });
+    }
+    const dl = /^(ff|gv)-(\d{4}-\d{2})$/.exec(String(url.searchParams.get('download') || ''));
+    if (dl) {   // 🗄️ v3.125.1114 — one saved month as an Excel file
+      requireAdmin(user);
+      const d = await rawArchLoad(dl[0]); if (!d || !d.rows.length) throw new HttpError(404, 'That month is not saved.');
+      const keepC = d.cols.map((_, i) => i).filter((i) => d.rows.some((r) => r[i] !== '' && r[i] != null));   // empty columns left out
+      const buf = await xlsxFile([{ name: `${dl[1] === 'gv' ? 'GV Master' : 'FF EIR'} ${dl[2]}`.slice(0, 31), header: keepC.map((i) => d.cols[i]), rows: d.rows.map((r) => keepC.map((i) => r[i])) }]);
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${dl[1] === 'gv' ? 'GV-Master' : 'FF-EIR'}-${dl[2]}.xlsx"`, 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+      return res.end(buf);
+    }
+    let side = { chassis: [], tollRows: 0 };
+    try { const files = await fs.readdir(SIDE_ARCH_DIR); side.chassis = files.map((f) => (/^chassis-(\d{4}-\d{2})\.json\.gz$/.exec(f) || [])[1]).filter(Boolean).sort(); const t = await gzJsonRead(path.join(SIDE_ARCH_DIR, 'toll-daily.json.gz')); side.tollRows = t && t.rows ? t.rows.length : 0; } catch { /* nothing saved yet */ }
+    let drive = null; if (user.role === 'admin') { try { drive = await driveBackup.status(); } catch { drive = null; } }
+    return sendJson(res, 200, { ok: true, on: true, drive, keep: RAW_ARCH_KEEP, running: rawArch.running, lastRun: rawArch.lastRun, err: rawArch.err, months: await rawArchIndex(), side, counts: await monthBookStatus() }, { 'Cache-Control': 'private, no-store' });
+  }
+  // 🏷️ v3.125.1122 — every tag of one person in a saved month, from the Mac's tag-level archive (list, or ?excel=1)
+  if (p === '/api/month-tags' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    if (!SITE_COPY || user.role !== 'admin') throw new HttpError(403, 'This list is only for an admin on the Mac.');
+    const Q = url.searchParams, ch = Q.get('ch') === 'gv' ? 'gv' : 'ff', ym = String(Q.get('ym') || ''); if (!/^\d{4}-\d{2}$/.test(ym)) throw new HttpError(400, 'Bad month');
+    const T = await monthTags(ch, ym, { tl: Q.get('tl') === '1', ids: String(Q.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30), name: String(Q.get('name') || '').slice(0, 120) });
+    if (!T) return sendJson(res, 200, { ok: true, saved: false, rows: [] }, { 'Cache-Control': 'private, no-store' });
+    if (Q.get('excel') === '1') {
+      const cls = String(Q.get('cls') || ''), f = String(Q.get('f') || ''), L = T.rows.filter((r) => monthTagHit(r, cls, f));
+      const keep = MONTH_TAG_HEAD.map((_, i) => i).filter((i) => L.some((r) => r[i] !== ''));
+      const buf = await xlsxFile([{ name: `${ch.toUpperCase()} ${ym}`, header: keep.map((i) => MONTH_TAG_HEAD[i]), rows: L.map((r) => keep.map((i) => r[i])) }]);
+      const nm = (String(Q.get('name') || 'tags').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tags').slice(0, 40);
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${nm}-${ym}.xlsx"`, 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+      return res.end(buf);
+    }
+    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, saved: true, head: MONTH_TAG_HEAD, rows: T.rows, partial: T.partial }), { 'Cache-Control': 'private, no-store' });
+  }
+  // 🧭 v3.125.1128 — who is new, who came back and since when an agent is inactive. Older months only for an admin on the Mac; everyone else gets three months and a mark.
+  if (p === '/api/agent-life' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    const d = await lifeGet(); if (!d) return sendJson(res, 200, { ok: false }, { 'Cache-Control': 'private, no-store' });
+    const full = SITE_COPY && user.role === 'admin', c = full ? d : lifeClip(d);
+    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...(full ? {} : { clip: 1 }), ff: c.ff, gv: c.gv }), { 'Cache-Control': 'private, no-store' });
+  }
+  // 📆 v3.125.1119 — one person's tags per month for months older than the sheets (FF: payout sheet counts, GV: GV API)
+  if (p === '/api/month-counts' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    if (!SITE_COPY || user.role !== 'admin') return sendJson(res, 200, { ok: true, months: {} }, { 'Cache-Control': 'private, no-store' });   // v3.125.1121 — only for an admin on the Mac
+    await monthBookLoad();
+    const ch = url.searchParams.get('ch') === 'gv' ? 'gv' : 'ff', ids = String(url.searchParams.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30);
+    const months = personMonths(monthBook.d[ch], { tl: url.searchParams.get('tl') === '1', ids, name: String(url.searchParams.get('name') || '').slice(0, 120) });
+    const tags = Object.keys(await rawArchIndex()).filter((k) => k.startsWith(`${ch}-`)).map((k) => k.slice(3));   // months saved tag by tag: their numbers open the tag list
+    return sendJson(res, 200, { ok: true, ch, months, tags, busy: !!monthBook.todo }, { 'Cache-Control': 'private, no-store' });
+  }
+  // 🗄️ v3.125.1104 — Issuance archive on the Mac: the EIR sheet keeps ~95 days, so each finished month's daily issuance rows
+  //    (the same grouped rows the pages use) are kept here as a file per month, and pages use them once the sheet no longer has the whole month.
+  if (p === '/api/eir-archive') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    if (!SITE_COPY && !process.env.EIR_ARCHIVE) return sendJson(res, 200, { ok: true, on: false, months: {} });
+    if (method === 'GET') {
+      const ym = String(url.searchParams.get('ym') || '');
+      if (ym) { if (!/^\d{4}-\d{2}$/.test(ym)) throw new HttpError(400, 'Bad month'); const one = await eirArchiveRead(ym); return sendJson(res, 200, { ok: true, ym, total: one ? one.total : 0, rows: one ? one.rows : [] }, { 'Cache-Control': 'private, max-age=3600' }); }
+      return sendJson(res, 200, { ok: true, on: true, months: await eirArchiveIndex() }, { 'Cache-Control': 'private, no-store' });
+    }
+    if (method === 'POST') {
+      const b = await readBody(req, 40 * 1048576), ym = String(b.ym || ''), rows = Array.isArray(b.rows) ? b.rows : null;
+      if (!/^\d{4}-\d{2}$/.test(ym) || !rows || rows.length > 150000) throw new HttpError(400, 'Bad archive month');
+      const now = new Date(Date.now() + 330 * 60e3), curYm = now.toISOString().slice(0, 7);
+      if (ym >= curYm) throw new HttpError(400, 'Only finished months are kept');
+      const clean = [];
+      let total = 0;
+      for (const r of rows) { if (!Array.isArray(r) || r.length < 11) continue; const key = String(r[0] || ''), n = Math.round(Number(r[10]) || 0); if (!key.startsWith(ym) || n <= 0) continue; total += n; clean.push([key, ...r.slice(1, 10).map((x) => String(x == null ? '' : x).slice(0, 80)), n]); }
+      // v3.125.1119 — a page that read the sheet with old column letters sent TL names like "30 Dec 1899": such a copy is refused, and a month made from the tag-level rows stays
+      if (clean.filter((r) => /^\d{1,2} [A-Za-z]{3} 18\d\d$/.test(r[9])).length > clean.length * 0.05) return sendJson(res, 200, { ok: true, ym, total, saved: false, kept: 0 });
+      const out = await eirArchiveWrite(ym, total, clean);
+      return sendJson(res, 200, { ok: true, ym, total, saved: out.saved, kept: out.kept });
+    }
+  }
   // 🗒️ v3.125.1100 — Notes & decisions on an agent / TL profile (Master Search): saved on both sites and, at once, as a row in the AGENT_NOTES tab
   if (p === '/api/agent-notes') {
     requireAdmin(user); const M = agentNotesMap();
@@ -13714,7 +13811,8 @@ async function handleApi(req, res, url) {
     const admin = user.role === 'admin';
     if (!admin && !(user.permissions || []).includes('chassisClosure')) throw new HttpError(403, 'No access to the Chassis Tag Closure Report.');
     if (p === '/api/chassis' && method === 'GET') {
-      const v = await chassisSvc.view();
+      let v = await chassisSvc.view();
+      if (SITE_COPY && !v.loading) { try { const w = await chassisWithArchive(); if (w) v = { ...v, ...w, archived: true }; } catch { /* the 95 days as they are */ } }   // 🗄️ v3.125.1114 — 12 months on the Mac
       return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, admin, sheet: admin ? chassisCfg() : undefined, ...v }), { 'Cache-Control': 'no-store' });
     }
     if (p === '/api/chassis/run' && method === 'POST') {
@@ -13943,6 +14041,23 @@ async function handleApi(req, res, url) {
     if (!data) return sendJson(res, 200, { ok: true, pending: true, retryAfterMs: 4000, progress: mcState.progress || '' });
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...data }), { 'Cache-Control': 'no-store' });
   }
+  // 👤 v3.125.1115 — Customer history: every tag of a customer ID (or mobile) in the sheet's ~95 days plus the Mac's 12-month archive
+  if (p === '/api/customer-history' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('multiCustomer')) throw new HttpError(403, 'No access to Multiple Customer ID.');
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 40); if (keyNorm(q).length < 5) throw new HttpError(400, 'Type a customer ID or mobile (5 characters or more).');
+    const out = [], seen = new Set();
+    let live = []; try { live = await Promise.race([multiCustomerTags([q]), new Promise((ok) => setTimeout(() => ok([]), 20000))]); } catch { live = []; }
+    for (const t of live || []) { const k = keyNorm(t.tagId) || `${t.date}|${t.vrn}`; if (seen.has(k)) continue; seen.add(k); out.push({ from: 'sheet', src: /gv/i.test(t.channel || '') ? 'gv' : 'ff', customerId: t.customerId || q, customer: t.customer || '', tagId: t.tagId || '', vrn: t.vrn || '', cls: t.cls || '', date: t.date || '', type: t.type || '', status: t.status || '', agentName: t.agentName || '', tlName: t.tlName || '', channel: t.channel || '' }); }
+    let hits = []; if (SITE_COPY) { try { hits = await rawArchFind([q], 300); } catch { hits = []; } }
+    for (const h of hits) {
+      const g = (re) => { const i = h.cols.findIndex((c) => re.test(c)); return i >= 0 ? h.row[i] : ''; };
+      const tagId = g(/^TAG_?ID$|tag.?id/i), k = keyNorm(tagId) || `${h.ym}|${g(/vrn|vehicle/i)}`; if (seen.has(k)) continue; seen.add(k);
+      out.push({ from: 'archive', src: h.src, customerId: g(/CUSTOMER_ID|cust.*id|^customer$/i) || q, customer: [g(/FIRST_NAME/i), g(/LAST_NAME/i)].filter(Boolean).join(' ') || g(/customer.?name|corp/i), tagId, vrn: g(/^VRN$|vrn|vehicle/i), cls: g(/TAG_CLASS|class|cch/i), date: g(/ISSUE_DATE|^date$|issu.*date/i), type: g(/TAG_TYPE|type/i), status: g(/^STATUS$/i), agentName: g(/AGENT_NAME|agent.*name/i), tlName: g(/TL.*NAME|team/i), channel: h.src === 'gv' ? 'GV Partner' : 'First Forward' });
+    }
+    out.sort((a, b) => (String(b.date) > String(a.date) ? 1 : -1));
+    return sendJson(res, 200, { ok: true, q, mac: SITE_COPY, rows: out.slice(0, 500) }, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/multi-customer/tags' && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required');
     if (user.role !== 'admin' && !(user.permissions || []).includes('multiCustomer')) throw new HttpError(403, 'No access to Multiple Customer ID.');
@@ -14012,7 +14127,7 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Login required');
     const index = await stockAgeIndexWithin(STOCK_AGE_WAIT_MS, url.searchParams.get('fresh') === '1');
     if (!index) return sendJson(res, 200, stockAgePending());
-    return sendJson(res, 200, { ok: true, at: new Date(index.at).toISOString(), building: !!stockAgeState.promise, errors: index.errors || null, map: index.map || null, gvOnly: stockGvOnlySummary(index), forecast: officeRunOut(index) }, { 'Cache-Control': 'no-store' });
+    return sendJson(res, 200, { ok: true, at: new Date(index.at).toISOString(), building: !!stockAgeState.promise, errors: index.errors || null, map: index.map || null, gvOnly: stockGvOnlySummary(index), split: stockHomeSplit(index), forecast: officeRunOut(index) }, { 'Cache-Control': 'no-store' });
   }
   if ((p === '/api/stock-map/tags' || p === '/api/stock-map/csv') && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
@@ -14164,6 +14279,7 @@ async function handleApi(req, res, url) {
     if (perms && !perms.has('barcodeChecker') && !perms.has('masterSearch') && !perms.has('ff') && !perms.has('gv')) throw new HttpError(403, 'Master Search access is needed for the tag life story.');
     const raw = String(url.searchParams.get('q') || '').slice(0, 60);
     const story = await tagStory(raw);
+    if (SITE_COPY) { try { story.archive = await Promise.race([rawArchFind([raw, story.tagId, story.vrn]), new Promise((ok) => setTimeout(() => ok([]), 8000))]); } catch { story.archive = []; } }   // 🗄️ v3.125.1113
     return sendJson(res, 200, story.ok ? { ...story, npci: !perms || perms.has('npci') } : story, { 'Cache-Control': 'no-store' });
   }
   // 🧾 v3.125.820 — Inventory Reconciliation: per-agent age bands as on a date (reads the SAME stock-age index; nothing new is stored)
@@ -14179,6 +14295,28 @@ async function handleApi(req, res, url) {
     const body = JSON.stringify({ ok: true, at: new Date(index.at).toISOString(), today: new Date(index.today * 86400e3).toISOString().slice(0, 10), asOn: new Date(stockAgeAsOnDay(asOn, index.today) * 86400e3).toISOString().slice(0, 10), ff: stockAgeRecon(index, { ch: 'ff', asOn }).rows, gv: stockAgeRecon(index, { ch: 'gv', asOn }).rows, uniq: stockAgeHeldUnique(index, asOn), errors: index.errors || null });
     const ent = reconMemoPut(index.at, mk, body);
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', ent.buf, { 'Cache-Control': 'no-store' }, ent.memo);
+  }
+  // 💾 v3.125.1136 — old reports saved on the Mac for the comparison (each a small file; kept until removed)
+  if (p === '/api/inv-recon/saved') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('invRecon')) throw new HttpError(403, 'Inventory Reconciliation access is disabled.');
+    if (!SITE_COPY) throw new HttpError(404, 'Reports are saved in the browser here.');
+    const dir = path.join(DATA_DIR, 'saved-reports'), okId = (x) => /^r[a-z0-9]{6,14}$/.test(String(x || '')), listF = path.join(dir, 'list.json');
+    let list = []; try { list = JSON.parse(await fs.readFile(listF, 'utf8')); } catch { list = []; }
+    const keep = async (l) => { await fs.mkdir(dir, { recursive: true }); await fs.writeFile(`${listF}.tmp`, JSON.stringify(l)); await fs.rename(`${listF}.tmp`, listF); };
+    if (method === 'GET') {
+      const id = url.searchParams.get('id'); if (!id) return sendJson(res, 200, { ok: true, list }, { 'Cache-Control': 'no-store' });
+      const d = okId(id) ? await gzJsonRead(path.join(dir, `${id}.json.gz`)) : null; if (!d) throw new HttpError(404, 'This saved report was not found.');
+      return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, report: d }), { 'Cache-Control': 'no-store' });
+    }
+    if (method !== 'POST') throw new HttpError(405, 'Not allowed');
+    const b = await readBody(req, 60 * 1048576);
+    if (b.remove) { if (!okId(b.remove)) throw new HttpError(400, 'Bad report'); await keep(list.filter((x) => x.id !== b.remove)); try { await fs.unlink(path.join(dir, `${b.remove}.json.gz`)); } catch { /* already gone */ } return sendJson(res, 200, { ok: true }); }
+    if (!okId(b.id) || !Array.isArray(b.rows) || !b.rows.length || b.rows.length > 400000 || !b.rows.every((r) => Array.isArray(r) && r.length === 10)) throw new HttpError(400, 'This report could not be read.');
+    if (list.length >= 30) throw new HttpError(400, '30 reports are saved already. Remove an old one first.');
+    const m = { id: b.id, asOn: /^\d{4}-\d{2}-\d{2}$/.test(b.asOn) ? b.asOn : '', ids: (Array.isArray(b.ids) ? b.ids : []).slice(0, 20).map((x) => shortText(x, 120)), chs: (Array.isArray(b.chs) ? b.chs : []).filter((x) => x === 'ff' || x === 'gv'), total: b.rows.length, savedAt: Date.now(), by: user.username };
+    await gzJsonWrite(path.join(dir, `${b.id}.json.gz`), { ...m, rows: b.rows }); await keep([...list.filter((x) => x.id !== b.id), m]);
+    return sendJson(res, 200, { ok: true });
   }
   // 🧾 v3.125.822 — tags that left stock since an old report: look them up in the saved Issued register (no Google query, no new store)
   if (p === '/api/inv-recon/issued' && method === 'POST') {
@@ -14791,7 +14929,9 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/toll-daily' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
-    return sendJson(res, 200, { ok: true, data: db.settings.tollDaily || null });
+    let data = db.settings.tollDaily || null;
+    if (SITE_COPY && data) { try { data = await tollWithArchive(data); } catch { /* the rows as they are */ } }   // 🗄️ v3.125.1114 — 12 months on the Mac
+    return sendJson(res, 200, { ok: true, data });
   }
   if (p === '/api/toll-import-info' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
@@ -17263,6 +17403,7 @@ async function handleApi(req, res, url) {
   if (SITE_COPY && !keeperSite) keeperSite = { look: () => { const l = syncItems(true); return { items: l.items, requests: (workspaceStore().tagRequests || []).filter(tagReqValid), deleted: tagBackupDeletedIds }; }, apply: (list) => syncApply(list, 'backup') };
   /** The live site's side of the exchange. A change is taken only if the item is still what the copy saw (`was`). */
   async function syncAnswer(x) {
+    if (x.step === 'life') return { v: 1, life: lifeTake(x.life) ? 1 : 0 };
     if (x.step === 'visits') { if (x.voice && robotVoiceFar) robotVoiceFar.heard(x.voice.link, x.voice.state); if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, ...(Array.isArray(x.reqs) && Date.now() - inboxState.bootAt > 7 * 60e3 ? { reqs: answerFor(workspaceStore().tagRequests, x.reqs, tagBackupDeletedIds) } : {}), visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
     if (!globalThis.__syncTih) { try { globalThis.__syncTih = !!await tihSvc.ensure(); } catch { /* left out */ } }
@@ -17577,7 +17718,7 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     const force = url.searchParams.get('fresh') === '1';
     if (force || !journeyMemo.data || Date.now() - journeyMemo.at > 20 * 60e3) {
-      journeyMemo.p ||= (async () => { const rows = await robotEirRows(); const reqs = guardRequests(), got = requestParcels(reqs); journeyMemo.data = newAgentJourney(rows, reqs, got.map, (db.notify.watch || {}).awbSeen || {}, dateKeyNow()); journeyMemo.at = Date.now(); })().finally(() => { journeyMemo.p = null; });
+      journeyMemo.p ||= (async () => { const rows = await robotEirRows(); const reqs = guardRequests(), got = requestParcels(reqs); await lifeGet().catch(() => null); journeyMemo.data = newAgentJourney(rows, reqs, got.map, (db.notify.watch || {}).awbSeen || {}, dateKeyNow(), lifeOld); journeyMemo.at = Date.now(); })().finally(() => { journeyMemo.p = null; });
       try { await journeyMemo.p; } catch (e) { if (!journeyMemo.data) throw new HttpError(503, 'The issuance sheet could not be read just now. Try again in a minute.'); }
     }
     return sendJson(res, 200, { ok: true, at: journeyMemo.at, ...journeyMemo.data }, { 'Cache-Control': 'no-store' });
@@ -18029,7 +18170,7 @@ async function handleApi(req, res, url) {
           if (t && !(t.errors && t.errors.length)) return finish({ ok: true, rows: [...t.rows, ...f.rows], cachedDays: f.cachedDays, fetchedDays: 1, missingDays: 0, partial: false, errors: [], ms: Date.now() - t0 });
         }
       }
-      if (f.missingDays && !gvizCooldownActive()) eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave().catch(() => {})).catch(() => {});   // remaining days filled in the background
+      if (f.missingDays && !gvizCooldownActive()) eirRawFill(from, to);   // remaining days filled in the background
       return finish({ ok: true, rows: f.rows, cachedDays: f.cachedDays, fetchedDays: 0, missingDays: f.missingDays, partial: f.missingDays > 0, errors: [], ms: Date.now() - t0 });
       } catch (err) { EIR_FAST_INFLIGHT.delete(memoKey); doneBody(JSON.stringify({ ok: false, rows: [], partial: true, missingDays: 1, error: String((err && err.message) || err).slice(0, 200) })); throw err; }
     }
@@ -21682,7 +21823,7 @@ async function personalLiveToday(link) {
   list.forEach((a) => Object.entries(a.cls).forEach(([k, v]) => { byCls[k] = (byCls[k] || 0) + v; }));
   return { date: today, agents: list, total: list.reduce((x, a) => x + a.total, 0), byCls, at: new Date().toISOString() };
 }
-const DONUT_COLORS = { VC4: '#2563eb', VC20: '#06b6d4', VC5: '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#e0458a', VC15: '#fb923c', VC16: '#64748b', 'VC5+': '#f59e0b' };
+const DONUT_COLORS = { VC4: '#3c37a6', VC20: '#fdba74', VC5: '#ea580c', VC6: '#eab308', VC7: '#16a34a', VC12: '#e0458a', VC15: '#fb923c', VC16: '#64748b', 'VC5+': '#ea580c' };
 const DONUT_FALLBACK = ['#0ea5e9', '#84cc16', '#f59e0b', '#14b8a6', '#0d9488', '#eab308', '#94a3b8'];
 function donutHtml(items, centerTop, centerSub) {
   const list = items.filter((i) => i && i.value > 0);
@@ -22783,7 +22924,7 @@ async function servePersonalPage(req, res, rawToken) {
         return { name: pp.name, mtd, prevTot, prevSame, last, gap, growth, stock: stockBy.get(nrm(pp.name)) || 0 };
       });
       const lastLbl = (a) => (a.last ? `${escHtml(a.last)} · ${a.gap <= 1 ? 'yesterday' : a.gap + ' days ago'}` : '<span class="pb-warn">60+ days — no data</span>');
-      const growthLbl = (g) => (g === null ? '<span class="dim">new</span>' : `<b class="${g >= 0 ? 'pb-up' : 'pb-down'}">${g >= 0 ? '▲' : '▼'} ${Math.abs(g)}%</b>`);
+      const growthLbl = (g) => (g === null ? '<span class="dim">none last month</span>' : `<b class="${g >= 0 ? 'pb-up' : 'pb-down'}">${g >= 0 ? '▲' : '▼'} ${Math.abs(g)}%</b>`);
       const inactive = list.filter((a) => a.gap === null || a.gap >= 7).sort((a, b) => (b.gap === null ? 999 : b.gap) - (a.gap === null ? 999 : a.gap));
       const active3 = list.filter((a) => a.gap !== null && a.gap <= 3).length;
       const zeroMtd = list.filter((a) => a.mtd === 0).length;
@@ -23798,7 +23939,7 @@ const PERSONAL_PORTAL_JS = `(function () {
     function coverTxt(c) { return c === null ? '—' : (c >= 99 ? '99+' : f1(c)) + ' d'; }
     function tile(label, val, sub, cls) { return '<div class="pb-kpi ' + (cls || '') + '"><small>' + label + '</small><b>' + val + '</b><span>' + (sub || '') + '</span></div>'; }
     // ---- donut charts: class-wise issuance + stock ----
-    var DN = { VC4: '#2563eb', VC20: '#06b6d4', 'VC4/VC20': '#2563eb', VC5: '#f59e0b', 'VC5+': '#f59e0b', VC6: '#10b981', VC7: '#f43f5e', VC12: '#e0458a', VC15: '#fb923c', VC16: '#64748b' };
+    var DN = { VC4: '#3c37a6', VC20: '#fdba74', 'VC4/VC20': '#3c37a6', VC5: '#ea580c', 'VC5+': '#ea580c', VC6: '#eab308', VC7: '#16a34a', VC12: '#e0458a', VC15: '#fb923c', VC16: '#64748b' };
     var DNF = ['#0ea5e9', '#84cc16', '#f59e0b', '#14b8a6', '#0d9488', '#eab308', '#94a3b8'], dnI = 0;
     function dnColor(k) { if (!DN[k]) DN[k] = DNF[dnI++ % DNF.length]; return DN[k]; }
     // entries: [{ l: label, v: value }]
@@ -23830,7 +23971,7 @@ const PERSONAL_PORTAL_JS = `(function () {
       return '<div class="pl-dngrid">' + (D.issue ? donut('📈 Issuance · MTD by class', mtd, tm, 'MTD') + donut('🗓️ Issuance · last month by class', last, tl, 'Last month') : '') + (D.stock ? donut('📦 Stock by class <small class="dim">(VC4 + VC20 together)</small>', stk, ts, 'In stock') : '') + '</div>';
     }
     // ---- daily issuance chart: stacked bars per day (VC4 / VC20 / VC5+), total on top, class counts on hover ----
-    var DCOL = ['#2563eb', '#06b6d4', '#f59e0b'], DCLS = ['VC4', 'VC20', 'VC5+'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var DCOL = ['#3c37a6', '#fdba74', '#ea580c'], DCLS = ['VC4', 'VC20', 'VC5+'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     function dailyChart(it) {
       if (!D.issue) return '';
       var dd = it.dd || {}, td = Number(D.td) || 1, mon = MON[(Number(String(D.ym).slice(5, 7)) || 1) - 1];
@@ -23952,7 +24093,7 @@ const PERSONAL_PORTAL_JS = `(function () {
     }
     function growthCell(a) {
       var lp = a.lp || 0, m = a.m || 0;
-      if (!lp) return m ? '<span class="pl-gr up">New</span>' : '<span class="dim">—</span>';
+      if (!lp) return m ? '<span class="dim">None last month</span>' : '<span class="dim">—</span>';
       var g = Math.round((m - lp) / lp * 100);
       return '<span class="pl-gr ' + (g > 0 ? 'up' : (g < 0 ? 'dn' : 'eq')) + '">' + (g > 0 ? '▲ +' : (g < 0 ? '▼ ' : '')) + g + '%</span>';
     }
@@ -24396,6 +24537,455 @@ const egressNote = (p, n) => { if (!(n > 0)) return; const k = egressKey(p), x =
 const egressTop = (n = 30) => [...EGRESS.by.entries()].sort((a, b) => b[1].b - a[1].b).slice(0, n).map(([k, x]) => ({ path: k, requests: x.n, mb: Math.round(x.b / 1048576 * 100) / 100 }));
 setInterval(() => { const top = egressTop(6); if (top.length) console.log(`📉 bandwidth since ${new Date(EGRESS.since).toISOString().slice(0, 16)}: answers ${Math.round(EGRESS.total / 1048576)} MB · storage ${Math.round(storeBytes.out / 1048576)} MB (${storeBytes.writes} writes) · all Sheet calls ${Math.round(storeBytes.all / 1048576)} MB (${Object.entries(storeBytes.by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / 1048576)}`).join(', ')}) · ${top.map((x) => `${x.path} ${x.mb} MB`).join(' · ')}`); }, 60 * 60e3).unref?.();
 const whatsNewList = { files: null, text: new Map() };
+// 🗄️ v3.125.1104 — issuance archive (see /api/eir-archive): DATA_DIR/eir-archive/YYYY-MM.json.gz, a month is only replaced by a copy with
+//    at least as many tags (the sheet drops old days, so a later read of a month can be smaller and must never overwrite the full one).
+const EIR_ARCH_DIR = path.join(DATA_DIR, 'eir-archive'), eirArchMemo = { index: null };
+// 🗄️ v3.125.1113 — Tag-level archive on the Mac: every row of the FF EIR sheet and of GV Master, one file per finished month and source,
+//    kept for 12 months (older ones are removed). The sheets keep ~95 days; this keeps the year. A month is read once when the sheet still
+//    has it from its first day, and read again only if the sheet then holds more rows of it (never replaced by a smaller copy).
+//    A small key list per file (tag ID · VRN · serial) lets the Tag Tracker find a tag in the year in a moment.
+// 🗄️ v3.125.1114 — Chassis closure and Toll debit archive on the Mac. The chassis report keeps 95 days and the toll summary its last
+//    800 rows; the Mac keeps 12 months of both (one small file per month for chassis, one file for toll), a day is never replaced by
+//    a copy with fewer rows, and the pages get the whole year on the Mac site.
+const SIDE_ARCH_DIR = path.join(DATA_DIR, 'side-archive'), sideArch = { chassisSig: '', chassis: null, tollSig: '' };
+const keepFromYm = () => { const d = new Date(Date.now() + 330 * 60e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 12); return d.toISOString().slice(0, 7); };
+async function gzJsonRead(f) { try { return JSON.parse(zlib.gunzipSync(await fs.readFile(f)).toString('utf8')); } catch { return null; } }
+async function gzJsonWrite(f, obj) { await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(`${f}.tmp`, zlib.gzipSync(JSON.stringify(obj), { level: 9 })); await fs.rename(`${f}.tmp`, f); }
+async function chassisWithArchive() {
+  const book = await chassisSvc.book(); if (!book || !book.days) return null;
+  const from = keepFromYm(), sig = Object.keys(book.days).sort().map((d) => `${d}:${(book.days[d].rows || []).length}`).join(',');
+  let files = []; try { files = await fs.readdir(SIDE_ARCH_DIR); } catch { files = []; }
+  if (sig !== sideArch.chassisSig) {   // save the book's days into the month files
+    const byYm = {}; for (const d of Object.keys(book.days)) (byYm[d.slice(0, 7)] = byYm[d.slice(0, 7)] || []).push(d);
+    for (const [ym, days] of Object.entries(byYm)) {
+      const f = path.join(SIDE_ARCH_DIR, `chassis-${ym}.json.gz`), old = (await gzJsonRead(f)) || { days: {} }; let changed = false;
+      for (const d of days) { const nd = book.days[d], od = old.days[d]; if (!od || (nd.rows || []).length > (od.rows || []).length) { old.days[d] = { header: nd.header, rows: nd.rows }; changed = true; } }
+      if (changed) await gzJsonWrite(f, { v: 1, ym, days: old.days });
+    }
+    for (const fn of files) { const m = /^chassis-(\d{4}-\d{2})\.json\.gz$/.exec(fn); if (m && m[1] < from) { try { await fs.unlink(path.join(SIDE_ARCH_DIR, fn)); } catch { /* gone */ } } }
+    sideArch.chassisSig = sig; sideArch.chassis = null; try { files = await fs.readdir(SIDE_ARCH_DIR); } catch { files = []; }
+  }
+  if (!sideArch.chassis) {
+    const days = {}; for (const fn of files.sort()) { const m = /^chassis-(\d{4}-\d{2})\.json\.gz$/.exec(fn); if (!m || m[1] < from) continue; const d = await gzJsonRead(path.join(SIDE_ARCH_DIR, fn)); Object.assign(days, (d && d.days) || {}); }
+    sideArch.chassis = days;
+  }
+  const days = { ...sideArch.chassis }; for (const [d, r] of Object.entries(book.days)) if (!days[d] || (r.rows || []).length >= (days[d].rows || []).length) days[d] = r;
+  const header = [...(book.header || [])]; for (const r of Object.values(days)) for (const h of r.header || []) if (!header.includes(h)) header.push(h);
+  const t = chassisFlat({ header, days });
+  return { header: t.header, rows: t.rows, days: Object.keys(days).sort() };
+}
+/** "01-Dec-2026" or "2026-12-01…" → "2026-12-01" (the first ten letters alone made one key of the same day in two years); other text as it is. */
+function tollDay(v) {
+  const t = String(v == null ? '' : v).trim(), m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})/.exec(t), i = m ? 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase()) : -1;
+  return m && i >= 0 && i % 3 === 0 ? `${m[3]}-${String(i / 3 + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : t;
+}
+/** 2 Jan — the toll script sends its day table only to the live site, so the Mac stood still at the day it was set up. It reads the tab itself. */
+async function tollDailyPull() {
+  const id = tollTagsSheetId(); if (!id) return null;
+  const r = await guardStore().call('readtab', { spreadsheetId: id, tab: 'Toll Debit Daily', maxRows: 900, maxCols: 80 }, { timeoutMs: 120e3, attempts: 2 });
+  if (!r || r.ok === false) throw new Error((r && r.error) || 'Toll Debit Daily could not be read');
+  const t = tollDailyRows(r.values || r.rows || []); if (!t) return null;
+  const old = db.settings.tollDaily, last = (x) => ((x && x.rows) || []).map((q) => tollDay(q[0])).filter((d) => /^\d{4}-/.test(d)).sort().pop() || '';
+  if (old && last(old) > last(t)) return old;
+  if (!old || JSON.stringify([old.header, old.rows]) !== JSON.stringify([t.header, t.rows])) { db.settings.tollDaily = { ...t, at: Date.now() }; persist('settings').catch(() => {}); console.log(`🛣️ toll days read from the sheet: ${t.rows.length} rows, last ${last(t)}`); }
+  return db.settings.tollDaily;
+}
+/** The tab as the script sends it: dates as "01-Dec-2026", numbers as numbers. */
+function tollDailyRows(V) {
+  const header = ((V && V[0]) || []).map((x) => String(x == null ? '' : x).trim()); while (header.length && !header[header.length - 1]) header.pop();
+  if (header.length < 5 || !/date/i.test(header[0])) return null; const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const rows = V.slice(1).map((r) => header.map((_, i) => { const v = r && r[i] != null ? r[i] : ''; if (i === 0) { const d = tollDay(v); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8)}-${MON[Number(d.slice(5, 7)) - 1]}-${d.slice(0, 4)}` : String(v).trim(); } return i >= 2 && i <= header.length - 3 ? Number(String(v).replace(/[^\d.-]/g, '')) || 0 : String(v).slice(0, 40); })).filter((r) => r[0]);
+  return rows.length ? { header, rows: rows.slice(-800) } : null;
+}
+/** Toll days and chassis closures are saved by themselves, not only when somebody opens the page. */
+async function sideArchRun() {
+  const out = [];
+  try { await tollDailyPull(); } catch (e) { out.push(`toll read: ${String((e && e.message) || e).slice(0, 100)}`); }
+  try { if (db.settings.tollDaily) await tollWithArchive(db.settings.tollDaily); } catch (e) { out.push(`toll: ${String((e && e.message) || e).slice(0, 100)}`); }
+  try { const c = await chassisWithArchive(); if (c && c.days.length !== sideArch.said) { sideArch.said = c.days.length; console.log(`🗄️ side archive: chassis ${c.days.length} days, ${c.rows.length} rows`); } } catch (e) { out.push(`chassis: ${String((e && e.message) || e).slice(0, 100)}`); }
+  if (out.length) console.warn('🗄️ side archive:', out.join(' · '));
+}
+if (SITE_COPY) { setTimeout(() => { sideArchRun(); setInterval(sideArchRun, 2 * 3600e3).unref?.(); }, Number(process.env.SIDE_FIRST_MS) || 6 * 60e3).unref?.(); }
+// 🛟 v3.125.1137 — a copy of what only this Mac has, in a Google Sheet in Drive (see drive-backup.js); every 6 hours, changed files only
+const driveBackup = createDriveBackup({
+  dataDir: DATA_DIR, envId: process.env.DRIVE_BACKUP_SHEET || '', log: (m) => console.log(`🛟 ${m}`),
+  call: (a, x, o) => { if (!sheetsStore || typeof sheetsStore.call !== 'function') throw new Error('Google Sheet storage is not connected.'); return sheetsStore.call(a, x, o); },
+  queue: (fn) => { const r = durChain.then(fn); durChain = r.catch(() => false); return r; },   // one Apps Script save at a time, with the others
+  dirs: ['raw-archive', 'side-archive', 'eir-archive', 'saved-reports'],
+  files: ['month-counts.json.gz', 'agent-days.json.gz', 'payout-snapshot.json.gz']
+});
+if (SITE_COPY) { setTimeout(() => { driveBackup.run(); setInterval(() => driveBackup.run(), 6 * 3600e3).unref?.(); }, Number(process.env.DRIVE_FIRST_MS) || 9 * 60e3).unref?.(); }
+async function tollWithArchive(data) {
+  if (!data || !Array.isArray(data.header) || !Array.isArray(data.rows)) return data;
+  const h = data.header, di = h.findIndex((x) => /date/i.test(x)); if (di < 0) return data;
+  const ci = h.findIndex((x, i) => i !== di && /class|tvc|cch/i.test(x)), keyOf = (r) => `${tollDay(r[di])}|${ci >= 0 ? r[ci] : ''}`;
+  const f = path.join(SIDE_ARCH_DIR, 'toll-daily.json.gz'), old = (await gzJsonRead(f)) || { header: h, rows: [] };
+  const map = new Map(); const oi = (old.header || h).map((x) => h.indexOf(x));
+  for (const r of old.rows || []) { const row = h.map((_, j) => { const k = oi.indexOf(j); return k >= 0 ? r[k] : ''; }); map.set(keyOf(row), row); }
+  let changed = false; for (const r of data.rows) { const k = keyOf(r), o = map.get(k); if (!o || JSON.stringify(o) !== JSON.stringify(r)) { map.set(k, r); changed = true; } }
+  const cut = `${keepFromYm()}-01`, rows = [...map.values()].filter((r) => { const d = tollDay(r[di]); return !/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= cut; }).sort((a, b) => (tollDay(a[di]) < tollDay(b[di]) ? -1 : 1));   // digits before letters: the TOTAL line stays last
+  if (changed || rows.length !== (old.rows || []).length) { try { await gzJsonWrite(f, { v: 1, header: h, rows }); } catch { /* next time */ } }
+  return { ...data, rows, archived: true };
+}
+const RAW_ARCH_DIR = path.join(DATA_DIR, 'raw-archive'), RAW_ARCH_KEEP = Math.max(3, Number(process.env.RAW_ARCHIVE_MONTHS) || 12);
+const rawArch = { running: false, lastRun: 0, index: null, keys: null, keysAt: 0, err: '' };
+const colIdxOf = (L) => { let n = 0; for (const ch of String(L || '').toUpperCase()) { if (ch < 'A' || ch > 'Z') return -1; n = n * 26 + (ch.charCodeAt(0) - 64); } return n - 1; };
+function rawArchSources() {
+  const s = db.settings || {}, out = [];
+  try { const t = ffTabOf('EIR'), e = s.eir || {}; if (t) out.push({ src: 'ff', label: 'FF · EIR', id: t.id, tab: t.tab, gid: t.gid || '', date: e.date || 'AA', keys: [e.tagId || 'A', e.vrn || 'B'] }); } catch { /* no FF sheet */ }
+  const id = cleanId(s.gvSheetId), m = (s.gv && s.gv.master) || {};
+  if (id) out.push({ src: 'gv', label: 'GV · GV Master', id, tab: m.tab || 'GV Master', gid: /^\d+$/.test(String(m.gid || '')) ? String(m.gid) : '', date: m.date || 'P', keys: [m.tagId || 'I', m.vrn || 'E', m.serial || 'H'] });
+  return out;
+}
+async function rawArchQuery(S, tq) {
+  const qp = new URLSearchParams({ id: S.id, tq }); if (S.gid) qp.set('gid', S.gid); else qp.set('sheet', S.tab);
+  const out = await fetchUpstream(upstreamUrl(qp), { timeoutMs: 180e3 });
+  if (!out || out.status < 200 || out.status >= 300 || !goodGvizBody(out.body)) throw new Error(`Google answered ${out && out.status}`);
+  return parseGvizServer(out.body);
+}
+const rawCell = (c) => { if (!c || c.v == null) return ''; if (typeof c.v === 'string') { const m = /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?\)$/.exec(c.v); if (m) { const d = `${m[1]}-${String(+m[2] + 1).padStart(2, '0')}-${m[3].padStart(2, '0')}`; return m[4] != null ? `${d} ${m[4].padStart(2, '0')}:${m[5].padStart(2, '0')}:${m[6].padStart(2, '0')}` : d; } } return c.f != null ? String(c.f) : String(c.v); };
+const keyNorm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+async function rawArchIndex() {
+  if (rawArch.index) return rawArch.index;
+  const idx = {}; let files = []; try { files = await fs.readdir(RAW_ARCH_DIR); } catch { files = []; }
+  for (const f of files) { const m = /^(ff|gv)-(\d{4}-\d{2})\.meta\.json$/.exec(f); if (!m) continue; try { idx[`${m[1]}-${m[2]}`] = JSON.parse(await fs.readFile(path.join(RAW_ARCH_DIR, f), 'utf8')); } catch { /* skip */ } }
+  rawArch.index = idx; return idx;
+}
+/** 🗄️ v3.125.1114 — a month is stored by column: empty columns are left out, and a column with repeating values (agent, TL, class,
+ *  status, date …) keeps each value once plus a number per row. With gzip on top a month takes a fraction of the plain copy. */
+function rawArchEncode(names, rows) {
+  const cols = [];
+  names.forEach((name, c) => {
+    const vals = rows.map((r) => (r[c] == null ? '' : String(r[c])));
+    if (!vals.some((x) => x !== '')) return;
+    const map = new Map(), idx = new Array(vals.length);
+    for (let i = 0; i < vals.length; i++) { let k = map.get(vals[i]); if (k === undefined) { k = map.size; map.set(vals[i], k); } idx[i] = k; }
+    cols.push(map.size <= vals.length * 0.6 ? { n: name, c, d: [...map.keys()], i: idx } : { n: name, c, v: vals });
+  });
+  return cols;
+}
+/** Any stored month (v1 rows or v2 columns) → { cols: [names], rows: [[…]] } with every column of the sheet. */
+function rawArchDecode(d) {
+  if (!d) return { cols: [], rows: [] };
+  if (d.v !== 2) return { cols: d.cols || [], rows: d.rows || [] };
+  const width = d.names ? d.names.length : Math.max(0, ...d.cols.map((x) => x.c + 1)), names = d.names || [], rows = [];
+  for (let r = 0; r < d.n; r++) { const row = new Array(width).fill(''); for (const col of d.cols) row[col.c] = col.d ? col.d[col.i[r]] : col.v[r]; rows.push(row); }
+  return { cols: names, rows };
+}
+/** The search list of a month: tag ID · VRN · serial, and (v3.125.1115) customer ID and mobile, one line per row. */
+function rawArchKeyText(S, names, rows) {
+  const ki = [...new Set([...S.keys.map(colIdxOf), ...names.map((h, i) => (/CUSTOMER_ID|CUST.*ID|MOBILE|PHONE|CONTACT/i.test(h) ? i : -1))].filter((i) => i >= 0))];
+  return rows.map((r) => ki.map((i) => keyNorm(r[i])).filter((k) => k.length >= 5).join('|')).join('\n');
+}
+async function rawArchSave(S, ym, table, n) {
+  const L = (i) => { let k = i + 1, t = ''; while (k > 0) { const m = (k - 1) % 26; t = String.fromCharCode(65 + m) + t; k = Math.floor((k - 1) / 26); } return t; };
+  const names = (table.cols || []).map((c, i) => String(c.label || '').trim() || String(c.id || L(i)));
+  const rows = (table.rows || []).map((r) => (r.c || []).map(rawCell));
+  await rawArchSaveRows(S, ym, names, rows, n);
+  if (S.src === 'ff') await eirArchFromRaw(ym, names, rows);
+}
+async function rawArchSaveRows(S, ym, names, rows, n, via) {
+  const keys = rawArchKeyText(S, names, rows);
+  await fs.mkdir(RAW_ARCH_DIR, { recursive: true });
+  const base = path.join(RAW_ARCH_DIR, `${S.src}-${ym}`), at = Date.now();
+  const gz = zlib.gzipSync(JSON.stringify({ v: 2, src: S.src, ym, at, n: rows.length, names, cols: rawArchEncode(names, rows) }), { level: 9 });
+  await fs.writeFile(`${base}.json.gz.tmp`, gz); await fs.rename(`${base}.json.gz.tmp`, `${base}.json.gz`);
+  const kz = zlib.gzipSync(keys, { level: 9 }); await fs.writeFile(`${base}.keys.gz`, kz);
+  try { await fs.unlink(`${base}.keys.txt`); } catch { /* the older plain key list */ }
+  const meta = { src: S.src, label: S.label, ym, n: rows.length, at, cols: names.length, bytes: gz.length + kz.length, kv: 2, ...(via ? { via } : {}) };
+  await fs.writeFile(`${base}.meta.json`, JSON.stringify(meta));
+  const idx = await rawArchIndex(); idx[`${S.src}-${ym}`] = meta; rawArch.keys = null;
+  console.log(`🗄️ tag archive: ${S.label} ${ym} saved (${rows.length} rows, ${Math.round(meta.bytes / 1024)} KB${n && n !== rows.length ? `, sheet said ${n}` : ''})`);
+}
+async function rawArchLoad(key) { try { return rawArchDecode(JSON.parse(zlib.gunzipSync(await fs.readFile(path.join(RAW_ARCH_DIR, `${key}.json.gz`))).toString('utf8'))); } catch { return null; } }
+/** v3.125.1119 — the pages' archive of a month, made on the server from the tag-level rows (by column heading, so moved columns cannot spoil it). */
+function tvcLabel(raw) {
+  const c = String(raw || '').toUpperCase().replace(/\s+/g, ''); if (!c) return ''; const k = /^\d+$/.test(c) ? `VC${c}` : c; if (k === 'VC20' || k === 'VC4') return k;
+  const g = ((db.settings || {}).tvcGroups || DEFAULT_TVC).find((x) => (x.cch || []).some((y) => String(y).toUpperCase().replace(/\s+/g, '') === k)); return g ? `VC${g.tvc}` : k;
+}
+const DEFAULT_TVC = [{ tvc: '4', cch: ['VC4', 'VC20'] }, { tvc: '5', cch: ['VC5', 'VC9'] }, { tvc: '6', cch: ['VC8', 'VC11'] }, { tvc: '7', cch: ['VC7', 'VC10'] }, { tvc: '12', cch: ['VC12', 'VC13', 'VC14'] }, { tvc: '16', cch: ['VC16', 'VC17'] }];
+async function eirArchFromRaw(ym, names, rows) {
+  const curYm = new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 7); if (ym >= curYm || !rows.length) return;
+  const at = (...re) => { for (const x of re) { const i = names.findIndex((h) => x.test(String(h).trim())); if (i >= 0) return i; } return -1; };
+  const C = { d: at(/^ISSUE_DATE$/i), c: at(/^CCH$/i), t: at(/^TYPE$/i, /^TAG_TYPE$/i), v: at(/^VRN ?Type$/i), m: at(/^Master ID$/i), a: at(/^TAG_ISSUING_AGENT_ID$/i), an: at(/^TAG_ISSUING_AGENT_NAME$/i), t1: at(/^TL ID$/i), tn: at(/^TL Name FF$/i, /^TL Name$/i) };
+  if (C.d < 0 || C.c < 0 || C.a < 0 || C.m < 0 || C.tn < 0) { console.warn(`🗄️ issuance archive: ${ym} not made, a heading is missing`); return; }
+  const gvId = String(((db.settings || {}).eir || {}).gvMasterId || '5845036'), g = (r, i) => (i < 0 || r[i] == null ? '' : String(r[i]).trim()), M = new Map(); let total = 0;
+  for (const r of rows) {
+    const key = g(r, C.d).slice(0, 10); if (!key.startsWith(ym)) continue;
+    const m = g(r, C.m), tn = g(r, C.tn), gv = m.replace(/\.0+$/, '') === gvId || (!m && /^apna\s*payment/i.test(tn));
+    const row = [key, tvcLabel(g(r, C.c)) || 'NA', g(r, C.t).toUpperCase() || 'ISSUANCE', g(r, C.v), gv ? 'GV Partner' : 'First Forward', m, g(r, C.a), g(r, C.an), g(r, C.t1), tn], k = row.join('\u0001');
+    const o = M.get(k); if (o) o[10]++; else { row.push(1); M.set(k, row); } total++;
+  }
+  const out = [...M.values()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)); if (out.length) await eirArchiveWrite(ym, total, out, true);
+}
+/** Months saved by a page (before 1119) are made again from the tag-level rows, once. */
+async function eirArchRepair() {
+  const raw = await rawArchIndex(); await eirArchiveIndex();
+  for (const k of Object.keys(raw)) { if (raw[k].src !== 'ff') continue; const ym = raw[k].ym, have = await eirArchiveRead(ym); if (have && have.v >= 2) continue; const d = await rawArchLoad(k); if (d) await eirArchFromRaw(ym, d.cols, d.rows); }
+}
+async function rawArchPrune() {
+  const idx = await rawArchIndex(), bySrc = {};
+  for (const [k, m] of Object.entries(idx)) (bySrc[m.src] = bySrc[m.src] || []).push(m.ym);
+  for (const [src, L] of Object.entries(bySrc)) for (const ym of L.sort().reverse().slice(RAW_ARCH_KEEP + 1)) {
+    for (const ext of ['json.gz', 'keys.gz', 'keys.txt', 'meta.json']) { try { await fs.unlink(path.join(RAW_ARCH_DIR, `${src}-${ym}.${ext}`)); } catch { /* gone */ } }
+    delete idx[`${src}-${ym}`]; rawArch.keys = null; console.log(`🗄️ tag archive: ${src} ${ym} removed (older than ${RAW_ARCH_KEEP} months)`);
+  }
+}
+async function rawArchRun() {
+  if (!SITE_COPY || rawArch.running || process.env.RAW_ARCHIVE === 'off') return;
+  rawArch.running = true; rawArch.lastRun = Date.now();
+  try {
+    const curYm = new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 7), idx = await rawArchIndex();
+    for (const [k, m] of Object.entries(idx)) {   // v3.125.1115 — older search lists get the customer ID and mobile too
+      if (m.kv === 2) continue; const S = rawArchSources().find((x) => x.src === m.src); const d = S && await rawArchLoad(k); if (!d) continue;
+      const kz = zlib.gzipSync(rawArchKeyText(S, d.cols, d.rows), { level: 9 }); await fs.writeFile(path.join(RAW_ARCH_DIR, `${k}.keys.gz`), kz);
+      try { await fs.unlink(path.join(RAW_ARCH_DIR, `${k}.keys.txt`)); } catch { /* none */ }
+      m.kv = 2; await fs.writeFile(path.join(RAW_ARCH_DIR, `${k}.meta.json`), JSON.stringify(m)); rawArch.keys = null;
+    }
+    for (const S of rawArchSources()) {
+      try {
+        const D = S.date, mm = await rawArchQuery(S, `select min(${D}), max(${D}) where ${D} is not null`);
+        const minD = rawCell(((mm.rows || [])[0] || {}).c && mm.rows[0].c[0]).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(minD)) continue;
+        const months = []; for (let d = new Date(`${minD.slice(0, 7)}-01T00:00:00Z`); d.toISOString().slice(0, 7) <= curYm; d.setUTCMonth(d.getUTCMonth() + 1)) months.push(d.toISOString().slice(0, 7));
+        for (const ym of months) {
+          const now = ym === curYm, have0 = idx[`${S.src}-${ym}`];   // v3.125.1119 — the running month is kept too, read again once a day
+          if (now && have0 && Date.now() - have0.at < 20 * 3600e3) continue;
+          if (!now && minD > `${ym}-01`) continue;   // the sheet no longer has this month from its first day
+          const next = new Date(`${ym}-01T00:00:00Z`); next.setUTCMonth(next.getUTCMonth() + 1);
+          const where = `${D} >= date '${ym}-01' and ${D} < date '${next.toISOString().slice(0, 10)}'`;
+          const cnt = await rawArchQuery(S, `select ${D}, count(${D}) where ${where} group by ${D}`);   // v3.125.1116 — the month must be there day by day, not only its first day
+          const dayN = (cnt.rows || []).length, n = (cnt.rows || []).reduce((a, r) => a + (Number(rawCell((r.c || [])[1])) || 0), 0), dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+          if (!now && dayN < dim - 4) continue;
+          const have = idx[`${S.src}-${ym}`]; if (!n || (have && have.n >= n)) continue;
+          const t = await rawArchQuery(S, `select * where ${where}`);
+          if ((t.rows || []).length && (!have || t.rows.length > have.n)) await rawArchSave(S, ym, t, n);
+          await new Promise((ok) => setTimeout(ok, 3000));   // gentle on Google between months
+        }
+      } catch (e) { rawArch.err = `${S.label}: ${String(e && e.message || e).slice(0, 140)}`; console.warn('🗄️ tag archive:', rawArch.err); }
+    }
+    await eirArchRepair();
+    await rawArchPrune();
+  } finally { rawArch.running = false; }
+}
+async function rawArchKeys() {
+  if (rawArch.keys && Date.now() - rawArch.keysAt < 30 * 60e3) return rawArch.keys;
+  const idx = await rawArchIndex(), out = [];
+  for (const k of Object.keys(idx).sort().reverse()) { let t = null; try { t = zlib.gunzipSync(await fs.readFile(path.join(RAW_ARCH_DIR, `${k}.keys.gz`))).toString('utf8'); } catch { try { t = await fs.readFile(path.join(RAW_ARCH_DIR, `${k}.keys.txt`), 'utf8'); } catch { t = null; } } if (t != null) out.push({ k, m: idx[k], text: `\n${t}\n` }); }
+  rawArch.keys = out; rawArch.keysAt = Date.now(); return out;
+}
+/** Rows of the year's archive whose tag ID / VRN / serial is one of the given values (at most 12 rows). */
+async function rawArchFind(values, max) {
+  const MAX = Math.max(1, Math.min(500, Number(max) || 12));
+  const vals = [...(values || [])];
+  for (const x of values || []) { const bc = String(x || '').replace(/\D/g, ''); if (bc.length >= 8) { try { const rg = issuedStore.get(bc); if (rg && rg.t) vals.push(rg.t); } catch { /* no register yet */ } } }   // a barcode: its tag ID from the issued register
+  const want = [...new Set(vals.map(keyNorm).filter((v) => v.length >= 5))]; if (!want.length) return [];
+  const K = await rawArchKeys(), hits = [];
+  for (const f of K) {
+    const lines = []; for (const w of want) { let at = f.text.indexOf(w); while (at >= 0 && lines.length < MAX) { const pre = f.text[at - 1], post = f.text[at + w.length]; if ((pre === '\n' || pre === '|') && (post === '\n' || post === '|')) { const line = f.text.slice(0, at).split('\n').length - 2; if (!lines.includes(line)) lines.push(line); } at = f.text.indexOf(w, at + w.length); } }
+    if (!lines.length) continue;
+    const d = await rawArchLoad(f.k); if (!d) continue;
+    for (const li of lines) { const r = d.rows[li]; if (r) hits.push({ src: f.m.src, ym: f.m.ym, cols: d.cols, row: r }); if (hits.length >= MAX) return hits; }
+  }
+  return hits;
+}
+if (SITE_COPY) { setTimeout(() => { eirArchRepair().catch((e) => console.warn('🗄️ issuance archive repair:', String(e && e.message || e).slice(0, 140))); }, 90e3).unref?.(); setTimeout(() => { rawArchRun().catch(() => {}); }, 20 * 60e3).unref?.(); setInterval(() => { const h = new Date(Date.now() + 330 * 60e3).getUTCHours(); if (h === 23 && Date.now() - rawArch.lastRun > 20 * 3600e3) rawArchRun().catch(() => {}); }, 15 * 60e3).unref?.(); }
+// 📆 v3.125.1119 — month counts per agent (see month-counts.js) for the last 12 finished months: FF from the payout (APN) sheet, GV from the GV API.
+//    One month is read at a time, slowly, and only once, and kept in a file. Only on the Mac (the live site
+//    shows three months). A GV month from the API is also saved tag by tag in the year's archive.
+const MONTH_BOOK_FILE = path.join(DATA_DIR, 'month-counts.json.gz');
+let monthStoreOwn = null;
+function monthStore() {
+  if (monthStoreOwn) return monthStoreOwn; const url = (process.env.APPS_SCRIPT_URL || '').trim(), secret = (process.env.APPS_SCRIPT_SECRET || '').trim(); if (!url || !secret) return null;
+  try { monthStoreOwn = new AppsScriptStore({ url, secret }); } catch { monthStoreOwn = null; } return monthStoreOwn;
+}
+const monthBook = { d: { ff: {}, gv: {} }, loaded: false, loading: null, todo: 0, busy: false, err: '', wait: {} };
+async function monthBookLoad() {
+  if (monthBook.loaded) return; if (monthBook.loading) return monthBook.loading;
+  monthBook.loading = (async () => {
+    let d = await gzJsonRead(MONTH_BOOK_FILE);
+    if (d && d.ff && d.gv) monthBook.d = { ff: d.ff, gv: d.gv };
+    monthBook.loaded = true; monthBook.loading = null;
+  })();
+  return monthBook.loading;
+}
+const monthBookSave = () => gzJsonWrite(MONTH_BOOK_FILE, { v: 1, ff: monthBook.d.ff, gv: monthBook.d.gv });
+async function monthBookStatus() {
+  await monthBookLoad(); const f = (o) => Object.entries(o).filter(([, m]) => m && m.rows && !m.none).map(([ym, m]) => ({ ym, n: m.total, at: m.at })).sort((a, b) => (a.ym < b.ym ? 1 : -1));
+  return { ff: f(monthBook.d.ff), gv: f(monthBook.d.gv), todo: monthBook.todo, err: monthBook.err };
+}
+const lastYms = (n) => { const d = new Date(Date.now() + 330 * 60e3), out = []; d.setUTCDate(1); for (let i = 0; i < n; i++) { d.setUTCMonth(d.getUTCMonth() - 1); out.push(d.toISOString().slice(0, 7)); } return out; };
+/** What is still to read, newest first. The payout sheet of the last two months is read again once a week (it is still edited then). */
+function monthBookTodo() {
+  const H = 3600e3, out = [], yms = lastYms(12), now = Date.now();
+  yms.forEach((ym, i) => {
+    const m = monthBook.d.ff[ym], age = m ? now - m.at : Infinity;
+    if (!m || (m.none ? age > (i < 2 ? 12 * H : 30 * 24 * H) : i < 2 && age > 7 * 24 * H)) out.push({ ch: 'ff', ym });
+    if (process.env.GV_API_SECRET) { const g = monthBook.d.gv[ym], ga = g ? now - g.at : Infinity; if (!g || (g.none && ga > 30 * 24 * H)) out.push({ ch: 'gv', ym }); }
+  });
+  return out.filter((x) => !(monthBook.wait[`${x.ch}|${x.ym}`] > now)).sort((a, b) => (a.ch !== b.ch ? (a.ch === 'ff' ? -1 : 1) : a.ym < b.ym ? 1 : -1));
+}
+async function monthBookFf(ym) {
+  if (!monthStore()) throw new Error('no sheet connection');
+  const t = payoutCore.monthTabs(ym, 1)[0], sid = String(process.env.APN_PAYOUT_SHEET_ID || '1QyiXewYroY4ppqm2JFKfDmYybh5Un299kEG5mio2z00').trim();
+  for (const tab of [t.tab, t.alt].filter(Boolean)) {
+    let out; try { out = await monthStore().call('readtab', { spreadsheetId: sid, tab, maxRows: 6000, maxCols: 28 }, { timeoutMs: 150e3, attempts: 2 }); } catch (e) { if (/not found|nahi mila|does not exist|not in the sheet/i.test(String(e && e.message))) continue; throw e; }
+    if (out && out.ok === false) { if (/not found|nahi mila|does not exist|not in the sheet/i.test(String(out.error))) continue; throw new Error(out.error || 'sheet read'); }
+    const m = countsFromApn((out && (out.values || out.rows)) || []); if (!m) throw new Error(`${tab}: headings not understood`);
+    return m.total ? { src: 'apn', ...m } : null;
+  }
+  return null;
+}
+/** VC class of a GV tag ('' when the API gives none). */
+const gvTagClass = (cch, vc) => { const b = cch || vc ? classBucket(cch, vc, (db.settings || {}).gvClassCch) : ''; return b === 'VC5+' ? tvcLabel(cch || vc) : b; };
+// 🏷️ v3.125.1122 — the tags of a person in a saved month. A row: see MONTH_TAG_HEAD.
+const MONTH_TAG_HEAD = ['Date', 'Time', 'Tag ID', 'Vehicle number', 'Serial number', 'Class', 'Type', 'Tag status', 'Agent', 'Agent ID', 'TL', 'TL ID', 'Customer', 'Customer ID', 'KYC', 'Product', 'Commission status'];
+const monthTagHit = (r, cls, f) => (!cls || (cls === 'VC5+' ? /^VC/.test(r[5]) && r[5] !== 'VC4' && r[5] !== 'VC20' : cls === 'none' ? !r[5] : r[5] === cls)) && (!f || (f === 'repl' ? r[6] === 'Replacement' : r[6] === 'Chassis'));
+async function monthTags(ch, ym, want) {
+  const meta = (await rawArchIndex())[`${ch}-${ym}`]; if (!meta) return null;
+  let d; try { d = JSON.parse(zlib.gunzipSync(await fs.readFile(path.join(RAW_ARCH_DIR, `${ch}-${ym}.json.gz`))).toString('utf8')); } catch { return null; }
+  let N = d.v === 2 ? d.names : d.cols, get;
+  if (d.v === 2) { const by = new Map(d.cols.map((c) => [c.c, c])); get = (i, r) => { const c = by.get(i); return c ? (c.d ? c.d[c.i[r]] : c.v[r]) || '' : ''; }; } else get = (i, r) => String((d.rows[r] || [])[i] || '');
+  const n = d.v === 2 ? d.n : d.rows.length, at = (...re) => { for (const x of re) { const i = N.findIndex((h) => x.test(String(h).trim())); if (i >= 0) return i; } return -1; };
+  const C = ch === 'ff'
+    ? { date: at(/^ISSUE_DATE$/i), time: at(/^ISSUE_TIME$/i), tag: at(/^TAG_ID$/i), vrn: at(/^VRN$/i), sno: at(/^SERIAL/i, /BARCODE/i), cch: at(/^CCH$/i), vc: -1, type: at(/^TYPE$/i), vt: at(/^VRN ?Type$/i), st: at(/^TAG_STATUS$/i), an: at(/^TAG_ISSUING_AGENT_NAME$/i), ai: at(/^TAG_ISSUING_AGENT_ID$/i), ai2: at(/^TAG_ISSUING_AGENT_LEGACY_ID$/i), tn: at(/^TL Name FF$/i, /^TL Name$/i), ti: at(/^TL ID$/i), m: at(/^Master ID$/i), c1: at(/^CUSTOMER_FIRST_NAME$/i), c2: at(/^CUSTOMER_LAST_NAME$/i), ci: at(/^CUSTOMER_ID$/i), kyc: at(/^KYC_MODE$/i), pr: at(/^PRODUCT_DESCRIPTION$/i), cs: -1 }
+    : { date: at(/^ISSUE_DATE$/i, /^Date$/i), time: at(/^ISSUE_TIME$/i, /^Time$/i), tag: at(/^TAG_ID$/i, /^tag_id_number$/i), vrn: at(/^VRN$/i, /^vno$/i), sno: at(/^SERIAL_NO$/i, /^sno$/i), cch: at(/^CCH$/i), vc: at(/^TAG_CLASS$/i, /^vclass$/i), type: -1, vt: -1, st: at(/^STATUS$/i), an: at(/^AGENT_NAME$/i), ai: at(/^AGENT_ID$/i, /^unique_id$/i), ai2: -1, tn: at(/^TL_NAME$/i, /^supervisor_name$/i), ti: at(/^TL_ID$/i, /^supervisor_agent_id$/i), m: -1, c1: at(/^CUSTOMER_NAME$/i, /^name$/i), c2: -1, ci: -1, kyc: -1, pr: at(/^PRODUCT_ID$/i), cs: at(/^COMMISSION_STATUS$/i) };
+  const ids = new Set((want.ids || []).map((x) => payoutCore.idNorm(x)).filter((x) => x.length >= 3)), nm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(), name = nm(want.name), gvId = String(((db.settings || {}).eir || {}).gvMasterId || '5845036');
+  const g = (i, r) => (i < 0 ? '' : String(get(i, r)).trim()), pick = (byName) => { const L = []; for (let r = 0; r < n; r++) { if (ch === 'ff' && g(C.m, r).replace(/\.0+$/, '') === gvId) continue; const a = payoutCore.idNorm(g(C.ai, r)), a2 = payoutCore.idNorm(g(C.ai2, r)), t = payoutCore.idNorm(g(C.ti, r)); if (byName ? nm(g(want.tl ? C.tn : C.an, r)) === name : (a && ids.has(a)) || (a2 && ids.has(a2)) || (want.tl && t && ids.has(t))) L.push(r); } return L; };
+  let L = ids.size ? pick(false) : []; if (!L.length && name.length >= 3 && !/^(APS|NA|DIRECT)$/.test(name)) L = pick(true);
+  const time = (x) => { const m = /(\d{1,2}:\d{2}(:\d{2})?)/.exec(x); return m ? m[1] : ''; }, st = db.settings || {};
+  const rows = L.map((r) => {
+    const vrn = g(C.vrn, r), cls = ch === 'gv' ? gvTagClass(g(C.cch, r), g(C.vc, r)) : tvcLabel(g(C.cch, r));
+    const type = ch === 'gv' ? (/replace/i.test(g(C.st, r)) ? 'Replacement' : vrnLengthStatus(vrn, st) === 'chassis' ? 'Chassis' : 'Issuance') : /replace/i.test(g(C.type, r)) ? 'Replacement' : /chassis/i.test(g(C.vt, r)) ? 'Chassis' : 'Issuance';
+    return [g(C.date, r).slice(0, 10), time(g(C.time, r)), g(C.tag, r), vrn, g(C.sno, r), cls, type, g(C.st, r), g(C.an, r), g(C.ai, r), ch === 'ff' || g(C.tn, r) ? g(C.tn, r) : 'Direct', g(C.ti, r), [g(C.c1, r), g(C.c2, r)].filter(Boolean).join(' '), g(C.ci, r), g(C.kyc, r), g(C.pr, r), g(C.cs, r)];
+  }).sort((a, b) => (`${a[0]} ${a[1]}` < `${b[0]} ${b[1]}` ? 1 : -1));
+  return { rows, partial: ym >= new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 7) };
+}
+async function monthBookGv(ym) {
+  const s = db.settings || {}, last = eirMonthDays(ym), from = `${ym}-01`, to = `${ym}-${String(last).padStart(2, '0')}`, seen = new Set(), C = gvCounter(), raw = [], extra = [];
+  for (let d = botAddDays(from, -1); d <= botAddDays(to, 1); d = botAddDays(d, 1)) {
+    const had = gvApiDayCache.has(d), data = await gvApiDayRecords(d, process.env.GV_API_SECRET); if (!had) gvApiDayCache.delete(d);
+    for (const r of data || []) {
+      const tag = String(r.tag_id_number || r.tag_id || r.tagId || '').trim(), id = String(r.unique_id || r.id || '').trim(), sno = String(r.sno || r.serial_no || '').trim(), k = tag || `${id}|${sno}`; if (seen.has(k)) continue;
+      const added = String(r.date_added || r.dateAdded || r.created_at || '').trim(), day = /^\d{4}-\d{2}-\d{2}/.test(added) ? added.slice(0, 10) : d; if (day < from || day > to) continue; seen.add(k);
+      const cch = String(r.cch || '').trim(), vc = String(r.vclass || r.v_class || '').trim(), vno = String(r.vno || r.v_no || r.vehicle_no || '').trim(), gcls = gvTagClass(cch, vc);
+      C.add({ id, name: r.agent_name, tlId: r.supervisor_agent_id, tlName: r.supervisor_name, cls: gcls, rep: /replace/i.test(String(r.status || '')), cha: vrnLengthStatus(vno, s) === 'chassis' });
+      { for (const n of Object.keys(r)) if (!GV_API_KNOWN.has(n) && !extra.includes(n)) extra.push(n); raw.push([tag, vno, sno, day, added.slice(11, 19), vc, cch, id, r.agent_name, r.supervisor_agent_id, r.supervisor_name, r.name || r.customer_name, r.product_id, r.amount, r.commission, r.commission_status, r.status, ...extra.map((n) => (r[n] && typeof r[n] === 'object' ? JSON.stringify(r[n]) : r[n]))].map((x) => (x == null ? '' : String(x)))); }
+    }
+    await new Promise((ok) => setTimeout(ok, 700));   // gentle on the GV server
+  }
+  const m = C.done();
+  if (raw.length) {
+    const have = (await rawArchIndex())[`gv-${ym}`];
+    if (!have || raw.length >= have.n) await rawArchSaveRows({ src: 'gv', label: 'GV · API', keys: ['A', 'B', 'C'] }, ym, ['TAG_ID', 'VRN', 'SERIAL_NO', 'ISSUE_DATE', 'ISSUE_TIME', 'TAG_CLASS', 'CCH', 'AGENT_ID', 'AGENT_NAME', 'TL_ID', 'TL_NAME', 'CUSTOMER_NAME', 'PRODUCT_ID', 'AMOUNT', 'COMMISSION', 'COMMISSION_STATUS', 'STATUS', ...extra], raw, 0, 'api');
+    else console.log(`🗄️ tag archive: GV ${ym} from the API has ${raw.length} rows, the saved copy ${have.n}: the saved copy stays`);
+  }
+  return m.total ? { src: 'api', ...m } : null;
+}
+async function monthBookTick() {
+  if (monthBook.busy || process.env.MONTH_COUNTS === 'off') return;
+  monthBook.busy = true;
+  try {
+    await monthBookLoad(); if (!monthBook.loaded) return;
+    const L = monthBookTodo(); monthBook.todo = L.length;
+    if (!L.length) return;
+    const { ch, ym } = L[0];
+    try {
+      const m = ch === 'ff' ? await monthBookFf(ym) : await monthBookGv(ym);
+      if (m) { monthBook.d[ch][ym] = { at: Date.now(), ...m }; console.log(`📆 month counts: ${ch === 'ff' ? 'FF payout sheet' : 'GV API'} ${ym}: ${m.total} tags, ${m.rows.length} agents`); }
+      else { if (!(monthBook.d[ch][ym] || {}).rows) monthBook.d[ch][ym] = { at: Date.now(), none: true }; else monthBook.d[ch][ym].at = Date.now(); if (ch === 'gv') for (const o of lastYms(12)) if (o < ym && !monthBook.d.gv[o]) monthBook.d.gv[o] = { at: Date.now(), none: true }; console.log(`📆 month counts: ${ch.toUpperCase()} ${ym}: nothing there`); }
+      const keep = lastYms(13); for (const o of Object.keys(monthBook.d[ch])) if (!keep.includes(o)) delete monthBook.d[ch][o];
+      monthBook.err = ''; monthBook.todo = L.length - 1; await monthBookSave();
+    } catch (e) { monthBook.wait[`${ch}|${ym}`] = Date.now() + 2 * 3600e3; monthBook.err = `${ch.toUpperCase()} ${ym}: ${String(e && e.message || e).slice(0, 120)}`; console.warn('📆 month counts:', monthBook.err); }
+  } finally { monthBook.busy = false; }
+}
+if (SITE_COPY) { const first = Number(process.env.MONTH_COUNTS_FIRST_MS) || 150e3, gap = Number(process.env.MONTH_COUNTS_GAP_MS) || 30e3; setTimeout(() => { monthBookTick().catch(() => {}); setInterval(() => { monthBookTick().catch(() => {}); }, gap).unref?.(); }, first).unref?.(); }
+// 🧭 v3.125.1128 — new / came back / inactive for how long (agent-life.js). The Mac builds it from the month counts and the tag archive and sends the live site
+//    a short copy: the last three months, and for anything older only a mark that there was something.
+const LIFE_DAYS_FILE = path.join(DATA_DIR, 'agent-days.json.gz'), LIFE_TAB = 'CACHE_LIFE';
+const agentLife = { d: null, sig: '', at: 0, busy: null, days: null, sent: '', sentAt: 0, loaded: false };
+const lifeYm = () => dateKeyNow().slice(0, 7);
+/** One month of the tag archive → one line per agent with the last day. */
+async function lifeDaysOf(key) {
+  const [ch] = key.split('-'), d = await rawArchLoad(key); if (!d || !d.rows.length) return [];
+  const at = (...re) => { for (const x of re) { const i = d.cols.findIndex((h) => x.test(String(h).trim())); if (i >= 0) return i; } return -1; }, g = (r, i) => (i < 0 || r[i] == null ? '' : String(r[i]).trim());
+  const C = ch === 'ff' ? { d: at(/^ISSUE_DATE$/i), a: at(/^TAG_ISSUING_AGENT_ID$/i), a2: at(/^TAG_ISSUING_AGENT_LEGACY_ID$/i), n: at(/^TAG_ISSUING_AGENT_NAME$/i), t: at(/^TL ID$/i), tn: at(/^TL Name FF$/i, /^TL Name$/i), m: at(/^Master ID$/i) }
+    : { d: at(/^ISSUE_DATE$/i, /^Date$/i), a: at(/^AGENT_ID$/i, /^unique_id$/i), a2: -1, n: at(/^AGENT_NAME$/i), t: at(/^TL_ID$/i, /^supervisor_agent_id$/i), tn: at(/^TL_NAME$/i, /^supervisor_name$/i), m: -1 };
+  if (C.d < 0 || C.a < 0) return [];
+  const gvId = String(((db.settings || {}).eir || {}).gvMasterId || '5845036'), ym = key.slice(3), M = new Map();
+  for (let k = 0; k < d.rows.length; k++) {
+    const r = d.rows[k]; if (k && k % 4000 === 0) await new Promise((ok) => setImmediate(ok));
+    if (ch === 'ff' && (g(r, C.m).replace(/\.0+$/, '') === gvId)) continue;
+    const day = g(r, C.d).slice(0, 10); if (!day.startsWith(ym)) continue;
+    const a = g(r, C.a), t = g(r, C.t), id = `${a}|${t}|${a ? '' : g(r, C.n)}`; let o = M.get(id);
+    if (!o) M.set(id, o = { i: [...new Set([a, g(r, C.a2)].filter(Boolean))], n: g(r, C.n), t, tn: g(r, C.tn), d: '' });
+    if (day > o.d) o.d = day;
+  }
+  return [...M.values()];
+}
+async function lifeBuild() {
+  await monthBookLoad(); const idx = await rawArchIndex(), keys = Object.keys(idx).filter((k) => /^(ff|gv)-\d{4}-\d{2}$/.test(k)).sort();
+  const sigOf = (k) => `${idx[k].n || 0}|${idx[k].at || ''}`, sig = [...keys.map((k) => `${k}:${sigOf(k)}`), ...['ff', 'gv'].flatMap((c) => Object.entries(monthBook.d[c]).filter(([, m]) => m && m.rows).map(([y, m]) => `${c}${y}:${m.at}`))].join();
+  if (agentLife.d && agentLife.sig === sig) return agentLife.d;
+  if (!agentLife.days) agentLife.days = (await gzJsonRead(LIFE_DAYS_FILE)) || {};
+  let touched = false; const D = agentLife.days;
+  for (const k of keys) if (!D[k] || D[k].sig !== sigOf(k)) { D[k] = { sig: sigOf(k), rows: await lifeDaysOf(k) }; touched = true; }
+  if (touched) await gzJsonWrite(LIFE_DAYS_FILE, D).catch(() => {});
+  const one = (c) => { const M = {}; for (const [y, m] of Object.entries(monthBook.d[c])) if (m && m.rows && !m.none) (M[y] ||= []).push(m); for (const k of Object.keys(D)) if (k.startsWith(`${c}-`) && D[k].rows.length) (M[k.slice(3)] ||= []).push(D[k]); return buildLife(M); };
+  const d = { ff: one('ff'), gv: one('gv') }; if (!d.ff.a.length && !d.gv.a.length) return agentLife.d;
+  Object.assign(agentLife, { d, sig, at: Date.now() }); console.log(`🧭 agent life: FF ${d.ff.a.length} agents since ${d.ff.from} · GV ${d.gv.a.length} since ${d.gv.from}`); return d;
+}
+async function lifeGet() {
+  if (SITE_COPY) { if (agentLife.d && Date.now() - agentLife.at < 10 * 60e3) return agentLife.d; agentLife.busy ||= lifeBuild().then((d) => { agentLife.at = Date.now(); return d; }).catch((e) => { console.warn('🧭 agent life:', String((e && e.message) || e).slice(0, 140)); return agentLife.d; }).finally(() => { agentLife.busy = null; }); return agentLife.d || agentLife.busy; }
+  if (!agentLife.loaded && !agentLife.d) { agentLife.busy ||= durLoad(LIFE_TAB, 'life').then((r) => { agentLife.loaded = true; if (!agentLife.d && r && r.obj && r.obj.ff && r.obj.gv) agentLife.d = r.obj; }).catch(() => {}).finally(() => { agentLife.busy = null; }); await agentLife.busy; }
+  return agentLife.d;
+}
+const lifeClip = (d) => ({ ff: clipLife(d.ff, lifeYm()), gv: clipLife(d.gv, lifeYm()) });
+/** Live site: the short copy from the Mac. */
+function lifeTake(x) {
+  const ok = (L) => L && Array.isArray(L.yms) && L.yms.length <= 4 && Array.isArray(L.a) && Array.isArray(L.t) && L.a.length + L.t.length < 30000; if (SITE_COPY || !x || !ok(x.ff) || !ok(x.gv)) return false;
+  agentLife.d = lifeClip(x); agentLife.loaded = true; agentLife.finder = null; durSave(LIFE_TAB, 'life', agentLife.d, { at: Date.now() }).catch(() => {}); return true;
+}
+/** Mac: sent when it has changed, at most every 30 min. */
+async function lifeSend() {
+  const d = await lifeGet(), store = monthStore(); if (!d || !store || Date.now() - agentLife.sentAt < 30 * 60e3 || (process.env.RENDER_SLEEP !== '0' && renderNight())) return;
+  const c = lifeClip(d), h = crypto.createHash('sha1').update(JSON.stringify(c)).digest('hex'); if (h === agentLife.sent) return; agentLife.sentAt = Date.now();
+  const o = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'life', life: c }] }, { attempts: 1, timeoutMs: 75e3 });
+  if (o && o.sync && o.sync.life === 1) { agentLife.sent = h; console.log(`🧭 agent life sent to the live site: ${c.ff.a.length + c.gv.a.length} agents`); }
+}
+if (SITE_COPY) { const go = () => { lifeGet().then(() => lifeSend()).catch(() => { agentLife.sentAt = Date.now() - 25 * 60e3; }); }; setTimeout(() => { go(); setInterval(go, 5 * 60e3).unref?.(); }, Number(process.env.LIFE_FIRST_MS) || 200e3).unref?.(); }
+/** (ch, id, name, day) → did this agent have tags in a month before that day's month? null = not known (answers from what is in memory). */
+function lifeOld(ch, id, name, day) {
+  const d = agentLife.d; if (!d) return null; if (!agentLife.finder || agentLife.finder.d !== d) agentLife.finder = { d, ff: lifeFinder(d.ff), gv: lifeFinder(d.gv) };
+  const c = ch === 'gv' ? 'gv' : 'ff'; return hadTagsBefore(d[c], agentLife.finder[c](id, name), String(day || dateKeyNow()).slice(0, 7));
+}
+async function eirArchiveRead(ym) { try { const buf = await fs.readFile(path.join(EIR_ARCH_DIR, `${ym}.json.gz`)); return JSON.parse(zlib.gunzipSync(buf).toString('utf8')); } catch { return null; } }
+async function eirArchiveIndex() {
+  if (eirArchMemo.index) return eirArchMemo.index;
+  const out = {}; let files = []; try { files = await fs.readdir(EIR_ARCH_DIR); } catch { files = []; }
+  for (const f of files) {
+    const m = /^(\d{4}-\d{2})\.json\.gz$/.exec(f); if (!m) continue; const d = await eirArchiveRead(m[1]); if (!d) continue;
+    const days = new Set(d.rows.map((r) => String(r[0]).slice(0, 10))).size;
+    if (days < eirMonthDays(m[1]) - 4) { try { await fs.unlink(path.join(EIR_ARCH_DIR, f)); console.log(`🗄️ issuance archive: ${m[1]} removed, it had only ${days} days`); } catch { /* keep */ } continue; }   // v3.125.1116 — a part month is not kept
+    out[m[1]] = { total: d.total, rows: d.rows.length, at: d.at, days, v: d.v || 1 };
+  }
+  eirArchMemo.index = out; return out;
+}
+const eirMonthDays = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+async function eirArchiveWrite(ym, total, rows, server) {
+  const days = new Set(rows.map((r) => String(r[0]).slice(0, 10))).size;
+  if (days < eirMonthDays(ym) - 4) return { saved: false, kept: 0, partial: days };   // v3.125.1116 — only a whole month is kept
+  const idx = await eirArchiveIndex(), old = idx[ym];
+  if (old && (server ? old.v >= 2 && old.total >= total : old.total >= total)) return { saved: false, kept: old.total };
+  await fs.mkdir(EIR_ARCH_DIR, { recursive: true });
+  const f = path.join(EIR_ARCH_DIR, `${ym}.json.gz`), tmp = `${f}.tmp`;
+  await fs.writeFile(tmp, zlib.gzipSync(JSON.stringify({ v: server ? 2 : 1, ym, total, at: Date.now(), rows }), { level: 9 }));
+  await fs.rename(tmp, f);
+  idx[ym] = { total, rows: rows.length, at: Date.now(), days, v: server ? 2 : 1 };
+  { const d = new Date(Date.now() + 330 * 60e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 25); const cut = d.toISOString().slice(0, 7);   // v3.125.1114 — 2 years (this year + the same months a year ago)
+    for (const k of Object.keys(idx)) if (k < cut) { try { await fs.unlink(path.join(EIR_ARCH_DIR, `${k}.json.gz`)); } catch { /* gone */ } delete idx[k]; } }
+  console.log(`🗄️ issuance archive: ${ym} saved (${total} tags, ${rows.length} rows)${old ? `, was ${old.total}` : ''}`);
+  return { saved: true, kept: total };
+}
 // 🗒️ v3.125.1100 — agent / TL notes (see /api/agent-notes)
 const AGENT_NOTE_TYPES = ['Hold', 'Increment', 'Rate change', 'Follow-up', 'Warning', 'Other'];
 const AGENT_NOTES_SHEET = (process.env.AGENT_NOTES_SHEET_ID || '1v-86y8xUr4L73Qd3FpSEljZ_fLkhu7liJIeIBljPNmE').trim(), AGENT_NOTES_TAB = (process.env.AGENT_NOTES_TAB || 'AGENT_NOTES').trim();

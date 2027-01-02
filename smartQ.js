@@ -27,7 +27,7 @@ window.FF = window.FF || {};
         stock: num(a.stockTotal), rate,
         growth: a.growthNum == null ? null : a.growthNum,
         status: clean(a.perfStatus), high: /high growth/i.test(a.perfStatus || ''), de: /de-?growth/i.test(a.perfStatus || ''),
-        proj: num(a.curProjected) || (a.activeDays ? 0 : 0), lastActive: clean(a.lastActive), need: Math.max(0, Math.ceil(rate * sd - num(a.stockTotal)))
+        proj: num(a.curProjected) || (a.activeDays ? 0 : 0), lastActive: num(a.curTotal) <= 0 && a.life && a.life.k !== 'on' ? a.life.text : clean(a.lastActive), need: Math.max(0, Math.ceil(rate * sd - num(a.stockTotal)))
       };
     });
   }
@@ -49,7 +49,7 @@ window.FF = window.FF || {};
         growth: r.growth == null || r.growth === '' ? null : num(r.growth),
         status: perf.replace(/^[^A-Za-z]+/, ''), high: /high growth/i.test(perf), de: /de-?growth/i.test(perf),
         proj: num(r.expected),
-        lastActive: num(r.curTotal) > 0 ? 'Active' : (num(r.lastTotal) > 0 ? 'Inactive in month' : 'No issuance'),
+        lastActive: num(r.curTotal) > 0 ? 'Active' : FF.life && FF.life.on ? FF.life.status('gv', { id: r.agentId, name: r.agentName }, { cur: 0, last: r.lastTotal }).text : (num(r.lastTotal) > 0 ? 'Inactive in month' : 'No issuance'),
         need: Math.max(0, Math.ceil(rate * sd - num(r.stockTotal)))
       };
     });
@@ -181,9 +181,9 @@ window.FF = window.FF || {};
   add({ key: 'biggestdrop', title: 'Biggest drop vs last month', kw: 'biggest drop girawat sabse zyada gira ghata decline vs last month', n: true, tone: 'down',
     run: (rows, n) => rows.map((r) => ({ ...r, drop: r.last - r.cur })).filter((r) => r.drop > 0).sort((a, b) => b.drop - a.drop).slice(0, n),
     cols: ['name', 'id', 'tl', 'last', 'cur', 'drop', 'stock'], note: 'Last month − this month (so far)' });
-  add({ key: 'newagents', title: 'New / reactivated agents', kw: 'new agents naye reactivated restart shuru last month zero', n: true, tone: 'up',
-    run: (rows, n) => rows.filter((r) => r.cur > 0 && r.last === 0).sort((a, b) => b.cur - a.cur).slice(0, n),
-    cols: ['name', 'id', 'tl', 'cur', 'vc4', 'stock'], note: 'Last month 0, is month issuance' });
+  add({ key: 'newagents', title: 'New and came-back agents', kw: 'new agents naye reactivated restart shuru last month zero', n: true, tone: 'up',
+    run: (rows, n) => rows.filter((r) => r.cur > 0 && r.last === 0).sort((a, b) => b.cur - a.cur).slice(0, n).map((r) => { const L = FF.life ? FF.life.status(r.ch, { id: r.id, name: r.name }, { cur: r.cur, last: 0 }) : null; return L ? { ...r, life: L.k, lastActive: L.text } : r; }),
+    cols: ['name', 'id', 'tl', 'cur', 'vc4', 'stock', 'lastActive'], note: 'Nothing last month, tags this month' });
   add({ key: 'runrate', title: 'Highest run-rate (per day)', kw: 'highest run rate runrate per day daily speed fast', n: true, tone: 'up',
     run: (rows, n) => rows.filter((r) => r.rate > 0).sort((a, b) => b.rate - a.rate).slice(0, n),
     cols: ['name', 'id', 'tl', 'rate', 'cur', 'stock', 'need'], note: 'Roz ka average issuance' });

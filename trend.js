@@ -147,6 +147,22 @@ FF.pages = FF.pages || {};
     const seriesFor = (bucketsMap, bucketKeys) => keys.map((k) => ({ name: k, values: bucketKeys.map((b) => (bucketsMap.get(b) && bucketsMap.get(b).get(k)) || 0) }));
 
     let html = '';
+    { // 🗄️ v3.125.1114 — same month a year ago (the Mac archive keeps a year of issuance; the card shows once last year's months are there)
+      const tot = {}; for (const r of allDaily) tot[r.ym] = (tot[r.ym] || 0) + (Number(r.n) || 0);
+      const L = []; let k = curMonth; for (let i = 0; i < 12; i++) { const { y, m } = U.ymParts(k), ly = `${y - 1}-${U.pad2(m)}`; if (tot[ly]) L.push([k, ly]); k = U.prevMonthKey(k); }
+      if (L.length) html += `<section class="card trend-yoy"><div class="card-head"><h3>Same month last year</h3><span class="dim small">From the issuance archive on this Mac · the current month is counted so far</span></div><div class="card-body"><div class="table-wrap"><table class="tbl"><thead><tr><th>Month</th><th class="num">This year</th><th class="num">Last year</th><th class="num">Change</th></tr></thead><tbody>${L.map(([a, b]) => `<tr><td>${esc(U.labelYM(a))}</td><td class="num"><b>${U.fmt(tot[a] || 0)}</b></td><td class="num">${U.fmt(tot[b])}</td><td class="num">${U.deltaHtml(U.growth(tot[a] || 0, tot[b]))}</td></tr>`).join('')}</tbody></table></div></div></section>`;
+    }
+    { // 🗄️ v3.125.1115 — month pattern: how busy each calendar month is against the normal month (tags a day), from every finished month
+      const perDay = {}; for (const r of allDaily) { if (r.ym >= curMonth) continue; perDay[r.ym] = (perDay[r.ym] || 0) + (Number(r.n) || 0); }
+      const yms = Object.keys(perDay).filter((k) => perDay[k] > 0);
+      if (yms.length >= 6) {
+        const byM = {}; for (const k of yms) { const { m } = U.ymParts(k); (byM[m] = byM[m] || []).push(perDay[k] / U.daysInMonth(k)); }
+        const mAvg = {}; for (const [m, L] of Object.entries(byM)) mAvg[m] = L.reduce((a, x) => a + x, 0) / L.length;
+        const norm = Object.values(mAvg).reduce((a, x) => a + x, 0) / Object.keys(mAvg).length;
+        const maxIdx = Math.max(...Object.values(mAvg).map((x) => Math.abs(x / norm - 1)), 0.05), nextM = U.ymParts(curMonth).m;
+        html += `<section class="card trend-season"><div class="card-head"><h3>Month pattern</h3><span class="dim small">Tags a day in each calendar month against the normal month · ${yms.length} finished months${yms.length < 12 ? ' (gets surer as the archive fills a year)' : ''}</span></div><div class="card-body"><div class="trend-season-bars">${U.MONTHS.map((nm, i) => { const v = mAvg[i + 1]; if (v == null) return `<div class="ts-col none" title="${nm}: no data yet"><span class="ts-v">·</span><span class="ts-bar"></span><small>${nm}</small></div>`; const d = v / norm - 1, pct = Math.round(d * 100), h = Math.min(100, Math.round((Math.abs(d) / maxIdx) * 100)); return `<div class="ts-col ${d >= 0 ? 'up' : 'down'}${i + 1 === nextM ? ' now' : ''}" title="${nm}: ${v.toFixed(1)} tags a day, ${pct >= 0 ? '+' : ''}${pct}% against the normal month"><span class="ts-v">${pct >= 0 ? '+' : ''}${pct}%</span><span class="ts-bar"><i style="height:${(h / 2).toFixed(1)}%"></i></span><small>${nm}</small></div>`; }).join('')}</div></div></section>`;
+      }
+    }
     if (mode === 'daily') {
       const s = M.dailySeries(allDaily, curMonth, dim.fn);
       const sum = M.summary(allDaily, curMonth);

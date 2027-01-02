@@ -165,12 +165,29 @@ FF.pages = FF.pages || {};
     } catch (e) { state.err = (e && e.message) || 'Did not load'; }
     state.busy = false; paint();
   }
+  /** 👤 v3.125.1115 — one customer's tags over the year (/api/customer-history) */
+  async function histRun(root, q) {
+    const box = root.querySelector('[data-mc-hist]'); q = String(q || '').trim(); if (!box) return;
+    if (q.replace(/[^A-Za-z0-9]/g, '').length < 5) { box.innerHTML = '<p class="mc-hist-err">Type a customer ID, VRN or registered number (5 characters or more).</p>'; return; }
+    box.innerHTML = `<p class="dim small">Looking for ${esc(q)}…</p>`;
+    let o; try { o = await FF.auth.api(`/api/customer-history?q=${encodeURIComponent(q)}`); } catch (err) { box.innerHTML = '<p class="mc-hist-err">The history could not be read just now. Please try again.</p>'; return; }
+    const L = o.rows || [];
+    if (!L.length) { box.innerHTML = `<p class="dim small">No tags found for ${esc(q)}${o.mac ? '' : ' in the last ~95 days (the 12-month archive is on the Mac site)'}.</p>`; return; }
+    const who = (L.find((r) => r.customer) || {}).customer || '', months = new Set(L.map((r) => String(r.date).slice(0, 7))).size, vrns = new Set(L.map((r) => r.vrn).filter(Boolean)).size;
+    box.innerHTML = `<div class="mc-hist-sum"><b>${esc(who || q)}</b><span>${U.fmt(L.length)} tag${L.length > 1 ? 's' : ''}</span><span>${U.fmt(vrns)} vehicle${vrns === 1 ? '' : 's'}</span><span>${U.fmt(months)} month${months === 1 ? '' : 's'}</span><button type="button" class="btn small" data-mc-hist-csv>Download CSV</button></div>
+      <div class="table-wrap"><table class="tbl mc-hist-t"><thead><tr><th>Date</th><th>Tag ID</th><th>Vehicle</th><th>Class</th><th>Type</th><th>Agent</th><th>TL</th><th>Channel</th><th>From</th></tr></thead><tbody>${L.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(r.tagId)}</td><td>${esc(r.vrn)}</td><td>${esc(r.cls)}</td><td>${esc(r.type)}</td><td>${esc(r.agentName)}</td><td>${esc(r.tlName)}</td><td>${esc(r.channel)}</td><td><span class="mc-hist-from ${r.from}">${r.from === 'archive' ? 'Archive' : 'Sheet'}</span></td></tr>`).join('')}</tbody></table></div>`;
+    const b = box.querySelector('[data-mc-hist-csv]'); if (b) b.addEventListener('click', () => U.downloadCsv(`customer-${q}.csv`, ['Date', 'Customer ID', 'Customer', 'Tag ID', 'Vehicle', 'Class', 'Type', 'Status', 'Agent', 'TL', 'Channel', 'From'], L.map((r) => [r.date, r.customerId, r.customer, r.tagId, r.vrn, r.cls, r.type, r.status, r.agentName, r.tlName, r.channel, r.from])));
+  }
   function render(root) {
     state.root = root; state.shown = PAGE;
     root.innerHTML = `<div class="page mc-page"><div class="page-head"><div><h1>👥 Multiple Customer ID</h1>
       <p class="sub">EIR <b>LEGACY_CUSTOMER_ID</b>s with <b>2+ tags</b> — month-wise count, issuing agent (EIR, or from GV Master by Tag ID / VRN), channel. Click a header = sort.</p></div></div>
+      <section class="card mc-hist"><div class="mc-hist-h"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><b>Customer history</b><span class="dim small">Every tag of one customer: the sheet's ~95 days and, on the Mac site, the 12-month archive.</span></div>
+        <form class="mc-hist-f" data-mc-hist-f><input class="input" data-mc-hist-q placeholder="Customer ID, VRN or registered number" aria-label="Customer ID, VRN or registered number" autocomplete="off"><button type="submit" class="btn small primary">Show history</button></form>
+        <div data-mc-hist aria-live="polite"></div></section>
       <div data-mc-body></div></div>`;
     paint();
+    root.querySelector('[data-mc-hist-f]').addEventListener('submit', (e) => { e.preventDefault(); histRun(root, root.querySelector('[data-mc-hist-q]').value); });
     root.addEventListener('input', (e) => {
       if (!e.target.matches('[data-mc-q]')) return;
       state.q = e.target.value; state.shown = PAGE;

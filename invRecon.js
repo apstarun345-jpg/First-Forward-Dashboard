@@ -272,7 +272,21 @@ FF.pages = FF.pages || {};
     return mo <= 0 ? 'act' : mo === 1 ? 'in1' : mo === 2 ? 'in2' : 'in3';
   }
   const TC = { text: '', res: null, busy: '', err: '', bk: [true, true, true, true, true], st: 'all' };
-  const CMP = { res: null, busy: null, bk: [true, true, true, true, true], scope: null, q: '', sug: false, view: 'tl', open: '' };
+  /** Saved old reports: on the Mac in its own data folder, elsewhere in this browser. */
+  const SAVED = (() => {
+    const mac = () => !!FF.isMac || /^(localhost|127\.0\.0\.1)$|\.ts\.net$/.test(location.hostname);
+    const db = () => new Promise((ok, no) => { const q = indexedDB.open('ff-recon', 1); q.onupgradeneeded = () => q.result.createObjectStore('reports', { keyPath: 'id' }); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+    const tx = async (mode, f) => { const d = await db(); try { return await new Promise((ok, no) => { const t = d.transaction('reports', mode), r = f(t.objectStore('reports')); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error || new Error('not enough space in this browser')); }); } finally { d.close(); } };
+    const api = (u, body) => (body ? FF.auth.api(u, 'POST', body) : FF.auth.api(u)), meta = ({ rows, ...m }) => m, sort = (l) => l.sort((a, b) => b.savedAt - a.savedAt);
+    return {
+      where: () => (mac() ? 'Saved on this Mac' : 'Saved in this browser'),
+      list: async () => sort(mac() ? (await api(`/api/inv-recon/saved?t=${Date.now()}`)).list || [] : ((await tx('readonly', (s) => s.getAll())) || []).map(meta)),
+      get: async (id) => (mac() ? (await api(`/api/inv-recon/saved?id=${encodeURIComponent(id)}`)).report : tx('readonly', (s) => s.get(id))),
+      put: async (d) => { if (mac()) return api('/api/inv-recon/saved', d); try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch { /* optional */ } return tx('readwrite', (s) => s.put(d)); },
+      del: async (id) => (mac() ? api('/api/inv-recon/saved', { remove: id }) : tx('readwrite', (s) => s.delete(id)))
+    };
+  })();
+  const CMP = { saved: [], savedP: null, savedErr: '', at: 0, res: null, busy: null, bk: [true, true, true, true, true], scope: null, q: '', sug: false, view: 'tl', open: '' };
   async function render(root) {
     const S = { asOn: istToday(), seg: 'all', view: 'agent', q: '', min: 0, sort: 4, show: 60, ticked: new Set(), grp: { gvd: true, gvs: true, gvt: true, ffd: true, fft: true, ffo: false }, pick: null, fmt: 'xlsx', packSel: 'both', sugOpen: false, sugI: 0, sug: [], bk: { 1: true, 2: true, 3: true, 4: true }, pack: 'one', onlyStock: true, tagList: true, summary: true, data: null, today: istToday(), at: '' };
     root.innerHTML = `<div class="ir-hero"><div class="ir-hero-t"><span class="ir-hero-ico">🧾</span><div><h1>Inventory Reconciliation</h1><p>Tags held by GV and FF agents, grouped by how old they are</p></div></div>
@@ -318,9 +332,11 @@ FF.pages = FF.pages || {};
       drawAll();
     }
     function drawAll() { drawNote(); drawTabs(); drawKpis(); drawTable(); drawPanel(); drawCmp(); drawTc(); applyView(); }
+    const C0 = { started: false };   // once per visit of the page
     function applyView() {
       const v = VIEW.v, show = (sel, on) => { const el = U.$(sel, root); if (el) el.hidden = !on; };
       show('#ir-kpis', v === 'stock'); show('.ir-main', v === 'stock'); show('#ir-cmp', v === 'cmp'); show('#ir-tc', v === 'tag');
+      if (v === 'cmp' && S.data && !C0.started) { C0.started = true; savedStart(); }
     }
     function drawNote() {
       const el = U.$('#ir-note', root); if (!el) return;
@@ -729,10 +745,10 @@ FF.pages = FF.pages || {};
       if (res && !res.busy && !res.err) { C.res = res; C.busy = null; } else if (res) C.busy = res;
       if (res === undefined) res = C.busy || C.res;
       const known = res && res.ids ? `<div class="ir-ok">✓ ${esc(res.ids.join(', ') || 'file')} · as on ${esc(prettyDate(res.asOn) || 'unknown')} · ${fmt(res.total)} tags</div>` : '';
-      const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Upload the old CSV / ZIP (this page's download or the IDFC EToll Tag Inventory Report). A tag that is in the old report but not in today's stock is counted as <b>Issued</b>. The file stays in your browser.</small></div>
+      const head = `<div class="ir-ch"><div><b>Compare with an old report</b><small>Upload the old CSV / ZIP (this page's download or the IDFC EToll Tag Inventory Report). A tag that is in the old report but not in today's stock is counted as <b>Issued</b>. Save it once and it opens by itself, checked against today's stock, until you remove it.</small></div>
         <label class="btn primary" for="ir-file">Upload old report</label><input type="file" id="ir-file" accept=".csv,.zip,.xlsx,text/csv,application/zip" multiple hidden></div>
         <div class="ir-up"><label class="ir-drop" id="ir-drop" for="ir-file"><span>⬆</span><b>Drop the old report here</b><small>CSV, or a ZIP of CSVs · the Report ID is read from the file · the IDFC EToll Tag Inventory Report works too</small>${known}</label>
-          <div class="ir-where"><b>What you get</b><ol><li><b>Old → still → issued</b> cards, age-wise table, TL-wise and agent-wise tables right below.</li><li>Search a <b>TL or agent</b> to see only them — agent-wise, with how old the issued tags were.</li><li><b>Issued tags · CSV</b> — every barcode from the old report that is not in stock today, with agent, TL, class, allocation date and age.</li><li><b>Agent-wise + all tags · Excel</b> — one file, four tabs: Agent pivot, In old report, Still in stock, Issued tags — every barcode.</li></ol></div></div>`;
+          <div class="ir-where"><b>What you get</b><ol><li><b>Old → still → issued</b> cards, age-wise table, TL-wise and agent-wise tables right below.</li><li>Search a <b>TL or agent</b> to see only them — agent-wise, with how old the issued tags were.</li><li><b>Issued tags · CSV</b> — every barcode from the old report that is not in stock today, with agent, TL, class, allocation date and age.</li><li><b>Agent-wise + all tags · Excel</b> — one file, four tabs: Agent pivot, In old report, Still in stock, Issued tags — every barcode.</li></ol></div></div>${savedHtml(res)}`;
       if (!res) { el.innerHTML = head; return; }
       if (res.busy) { el.innerHTML = head + `<div class="ir-pad">${U.spinner(res.busy)}</div>`; return; }
       if (res.err) { el.innerHTML = head + `<div class="ir-pad ir-err">${esc(res.err)}</div>`; return; }
@@ -743,7 +759,7 @@ FF.pages = FF.pages || {};
       const w = (n) => (A.old ? Math.max(n ? 4 : 0, (n * 100) / A.old) : 0);
       const flow = `<div class="ir-flow"><b>What happened to the ${fmt(A.old)} tags of the old report</b><div class="ir-fbar"><span style="flex:${w(A.still)};background:#16a34a">Still ${fmt(A.still)}</span><span style="flex:${w(A.iss)};background:#2563eb">Issued ${fmt(A.iss)}</span></div><small>${fmt(A.still)} still in stock + ${fmt(A.iss)} issued (in the old report, not in stock today) = <b>${fmt(A.old)}</b>${fresh ? ` · ${fmt(fresh)} new tags came after the report (not counted above)` : ''}</small></div>`;
       const ageRows = BANDS.map((b) => { const x = A.by[b.i]; return x.old ? `<tr><td><b style="color:${b.c}">${esc(b.long)}</b></td><td class="r">${fmt(x.old)}</td><td class="r ir-gn">${fmt(x.still)}</td><td class="r ir-bl">${fmt(x.iss)}</td><td class="r">${pc(x.iss, x.old)}</td><td class="r">${fmt(x.aged)}</td></tr>` : ''; }).join('');
-      const ageT = `<div class="ir-box"><h4>Age-wise · how old the tags were, how many stayed, how many were issued <small>age on the old report date</small></h4><div class="ir-scroll"><table class="ir-t ir-ct"><thead><tr><th>Age in old report</th><th class="r">In old</th><th class="r">Still</th><th class="r">Issued</th><th class="r">% issued</th><th class="r">Still, aged into older bucket</th></tr></thead><tbody>${ageRows}</tbody><tfoot><tr><td>Total</td><td class="r">${fmt(A.old)}</td><td class="r">${fmt(A.still)}</td><td class="r">${fmt(A.iss)}</td><td class="r">${pc(A.iss, A.old)}</td><td class="r">${fmt(A.by.reduce((s, x) => s + x.aged, 0))}</td></tr></tfoot></table></div></div>`;
+      const ageT = `<div class="ir-box"><h4>Age-wise · how old the tags were, how many stayed, how many were issued <small>age on the old report date</small></h4><div class="ir-scroll"><table class="ir-t ir-ct"><thead><tr><th>Age in old report</th><th class="r">In old</th><th class="r">Still</th><th class="r">Issued</th><th class="r">% issued</th><th class="r">Still, now older</th></tr></thead><tbody>${ageRows}</tbody><tfoot><tr><td>Total</td><td class="r">${fmt(A.old)}</td><td class="r">${fmt(A.still)}</td><td class="r">${fmt(A.iss)}</td><td class="r">${pc(A.iss, A.old)}</td><td class="r">${fmt(A.by.reduce((s, x) => s + x.aged, 0))}</td></tr></tfoot></table></div></div>`;
       const mx = Math.max(1, ...A.by.map((x) => x.iss));
       const bars = `<div class="ir-box"><h4>How old were the issued tags <small>${fmt(A.iss)} issued</small></h4>${BANDS.map((b) => `<div class="ir-ib"><b style="color:${b.c}">${esc(b.l)}</b><i><span style="width:${(A.by[b.i].iss * 100) / mx}%;background:${b.c}"></span></i><b>${fmt(A.by[b.i].iss)}</b><small>${pc(A.by[b.i].iss, A.iss)}</small></div>`).join('')}</div>`;
       const ibHead = `<th class="r">% issued</th>${BL5.map((l) => `<th class="r">${esc(l)}</th>`).join('')}`;
@@ -763,12 +779,54 @@ FF.pages = FF.pages || {};
           ${cmpAgentRows(many ? ags.slice(0, 150) : ags, true)}</tbody><tfoot><tr><td>Total${many ? ` (${fmt(ags.length)} agents · top 150 shown)` : ` · ${fmt(ags.length)} agents`}</td><td class="r">${fmt(A.old)}</td><td class="r">${fmt(A.still)}</td><td class="r">${fmt(A.iss)}</td><td class="r">${pc(A.iss, A.old)}</td>${A.by.map((x) => `<td class="r">${fmt(x.iss)}</td>`).join('')}<td></td></tr></tfoot></table></div></div>`;
       }
       const issN = list.filter((t) => t.iss).length;
-      el.innerHTML = head + `<div class="ir-pad"><h4>Result · old report ${esc(prettyDate(res.asOn) || '')} → stock on ${esc(prettyDate(S.today))}${C.bk.every(Boolean) ? '' : ` · <span class="ir-cnote">age filter: ${BANDS.filter((b) => C.bk[b.i]).map((b) => esc(b.long)).join(', ')}</span>`}</h4>
+      el.innerHTML = head + `<div class="ir-pad">${savedOf(res) ? '' : `<div class="ir-keep"><b>Keep this report?</b><span>Save it and you do not have to upload it again</span><button type="button" class="btn small primary" data-sv-save>Save this report</button></div>`}<h4>Result · old report ${esc(prettyDate(res.asOn) || '')} → stock on ${esc(prettyDate(S.today))}${C.bk.every(Boolean) ? '' : ` · <span class="ir-cnote">age filter: ${BANDS.filter((b) => C.bk[b.i]).map((b) => esc(b.long)).join(', ')}</span>`}</h4>
         <div class="ir-cbar"><div class="ir-cq"><label class="sr-only" for="ir-cq">Search TL or agent in this report</label><input id="ir-cq" class="input" autocomplete="off" placeholder="Search TL or agent in this report" value="${esc(C.q)}">${cmpSugHtml()}</div>
           ${sc ? `<span class="ir-cchip">${sc.kind === 'tl' ? 'TL' : 'Agent'} · ${esc(sc.label)}<button type="button" data-cclear aria-label="Clear">✕</button></span>` : ''}<span class="ir-cage" role="group" aria-label="Tag age in old report"><b>Age</b><button type="button" class="ir-cak${C.bk.every(Boolean) ? ' on' : ''}" data-cbk="all" aria-pressed="${C.bk.every(Boolean)}">All</button>${BANDS.map((b) => `<button type="button" class="ir-cak${C.bk[b.i] && !C.bk.every(Boolean) ? ' on' : ''}" style="--c:${b.c}" data-cbk="${b.i}" aria-pressed="${!!C.bk[b.i]}">${esc(b.l)}</button>`).join('')}</span><span class="ir-sp"></span>
           <button type="button" class="btn primary" data-cmpcsv="iss" ${issN ? '' : 'disabled'}>⬇ Issued tags · CSV (${fmt(issN)})</button><button type="button" class="btn" data-cmpcsv="agents">⬇ Agent-wise + all tags · Excel</button></div>
         <div class="ir-rcs">${cards}</div>${flow}
         <div class="ir-two">${ageT}${bars}</div>${table}</div>`;
+    }
+    // 💾 v3.125.1136 — an uploaded report can be saved: it opens by itself and is checked against today's stock until it is removed.
+    const savedOf = (r) => (r ? C.saved.find((x) => x.id === r.savedId || (x.asOn === r.asOn && x.total === r.total && (x.ids || []).join() === (r.ids || []).join())) : null);
+    async function savedList(force) {
+      if (C.savedP && !force) return C.savedP;
+      C.savedP = SAVED.list().then((l) => { C.saved = l; C.savedErr = ''; }).catch((e) => { C.savedErr = 'The saved reports could not be read just now.'; C.savedP = null; console.warn('saved reports', e); });
+      return C.savedP;
+    }
+    async function savedStart() {
+      await savedList(); drawCmp();
+      const stale = C.res && savedOf(C.res) && Date.now() - (C.at || 0) > 10 * 60e3;
+      if (C.busy || (C.res && !stale)) return;
+      let last = ''; try { last = localStorage.getItem('ff_recon_open') || ''; } catch { /* optional */ }
+      const x = (stale && savedOf(C.res)) || C.saved.find((y) => y.id === last) || C.saved[0]; if (x) openSaved(x.id, stale);
+    }
+    async function openSaved(id, keep) {
+      if (!keep) { C.scope = null; C.q = ''; C.open = ''; C.view = 'tl'; C.bk = [true, true, true, true, true]; }
+      drawCmp({ busy: 'Opening the saved report…' });
+      try {
+        const d = await SAVED.get(id); if (!d || !Array.isArray(d.rows)) throw new Error('This saved report could not be opened. Upload it once more.');
+        try { localStorage.setItem('ff_recon_open', id); } catch { /* optional */ }
+        await compareOld({ list: d.rows.map(([ch, tag, b, age, date, cls, name, aid, tl, bcShow]) => ({ ch, tag, b, age, date, cls, name, id: aid, tl, bcShow, bc: String(bcShow || '').replace(/\D/g, '') })), asOn: d.asOn, ids: d.ids || [], chs: d.chs || ['ff', 'gv'], savedId: id });
+      } catch (err) { drawCmp({ err: String((err && err.message) || err) }); }
+    }
+    async function saveReport(btn) {
+      const r = C.res; if (!r || savedOf(r)) return; U.setButtonBusy(btn, true, 'Saving…');
+      try {
+        const id = `r${Date.now().toString(36)}`, d = { id, asOn: r.asOn, ids: r.ids, chs: r.chs, total: r.total, savedAt: Date.now(), rows: r.tags.map((t) => [t.ch, t.tag, t.b, t.age, t.date, t.cls, t.name, t.id, t.tl, t.bcShow]) };
+        await SAVED.put(d); r.savedId = id; try { localStorage.setItem('ff_recon_open', id); } catch { /* optional */ }
+        await savedList(true); drawCmp(); U.toast('Report saved. It opens by itself until you remove it.', 'ok');
+      } catch (err) { U.setButtonBusy(btn, false); U.toast(`The report was not saved: ${String((err && err.message) || err)}`, 'err'); }
+    }
+    async function removeSaved(id, btn) {
+      if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Tap again to remove'; setTimeout(() => { if (btn.isConnected) { btn.dataset.sure = ''; btn.textContent = 'Remove'; } }, 4000); return; }
+      try { await SAVED.del(id); } catch (err) { U.toast(`Not removed: ${String((err && err.message) || err)}`, 'err'); return; }
+      const open = C.res && savedOf(C.res); if (open && open.id === id) { C.res = null; C.busy = null; }
+      await savedList(true); drawCmp(); U.toast('Saved report removed', 'ok');
+    }
+    function savedHtml(res) {
+      if (C.savedErr) return `<div class="ir-saved"><small>${esc(C.savedErr)}</small></div>`; if (!C.saved.length) return '';
+      const on = savedOf(res && !res.busy && !res.err ? res : C.res);
+      return `<div class="ir-saved"><b>Saved reports</b>${C.saved.map((x) => `<div class="ir-sv${on && on.id === x.id ? ' on' : ''}"><button type="button" class="ir-sv-o" data-sv-open="${esc(x.id)}" aria-pressed="${!!(on && on.id === x.id)}"><b>${esc(prettyDate(x.asOn) || 'No date')}</b><small>${fmt(x.total)} tags · ${esc((x.chs || []).map((c) => c.toUpperCase()).join(' + '))}</small></button><button type="button" class="ir-sv-x" data-sv-del="${esc(x.id)}">Remove</button></div>`).join('')}<small>${SAVED.where()}</small></div>`;
     }
     async function compareFiles(files) {
       C.scope = null; C.q = ''; C.open = ''; C.view = 'tl'; C.bk = [true, true, true, true, true];
@@ -820,7 +878,14 @@ FF.pages = FF.pages || {};
           }
         }
         if (!old.size) throw new Error('No tag-wise rows found. Use a CSV or ZIP downloaded from this page with "Tag-wise list" ticked, or the IDFC EToll Tag Inventory Report.');
+        await compareOld({ list: [...old.values()], asOn, ids: [...ids], chs: [...chs] });
+      } catch (err) { drawCmp({ err: String((err && err.message) || err) }); }
+    }
+    /** old tags (from a file or a saved report) against today's stock */
+    async function compareOld({ list, asOn, ids, chs, savedId }) {
+      try {
         drawCmp({ busy: 'Checking today\'s stock…' });
+        const old = new Map(list.map((o) => [`${o.ch}|${o.tag}`, o]));
         const now = new Map();
         for (const ch of chs) for (const r of await fetchTags(ch, [0, 1, 2, 3, 4], '')) now.set(ch + '|' + r.tagId, { b: bandOfAge(r.age), date: r.date, agent: r.agent, agentId: r.agentId });
         const tags = [];
@@ -833,7 +898,8 @@ FF.pages = FF.pages || {};
           const ak = `${k.split('|')[0]}|${n.agentId}|${norm(n.agent)}`, t = agOf.get(ak); if (!t) return;
           fresh++; freshByAg.set(ak, (freshByAg.get(ak) || 0) + 1); const tk = norm(tlOfT(t)); freshByTl.set(tk, (freshByTl.get(tk) || 0) + 1);
         });
-        drawCmp({ ids: [...ids], asOn, total: old.size, tags, fresh, freshByTl, freshByAg });
+        C.at = Date.now();
+        drawCmp({ ids: [...ids], asOn, total: old.size, chs: [...chs], tags, fresh, freshByTl, freshByAg, savedId: savedId || '' });
       } catch (err) { drawCmp({ err: String((err && err.message) || err) }); }
     }
     // ---- 🔍 Tag check (v3.125.918): paste barcodes / tag IDs → who holds each, TL, age ----
@@ -971,6 +1037,9 @@ FF.pages = FF.pages || {};
         try { await (S.view === 'tl' ? download(ents().filter((x) => !x.direct && x.ch === e.ch && norm(x.tl || x.name) === norm(e.tl))) : download([e])); } finally { U.setButtonBusy(b, false); }
         return;
       }
+      if ((b = q('[data-sv-save]'))) { saveReport(b); return; }
+      if ((b = q('[data-sv-open]'))) { openSaved(b.dataset.svOpen); return; }
+      if ((b = q('[data-sv-del]'))) { removeSaved(b.dataset.svDel, b); return; }
       if ((b = q('[data-cmpcsv]'))) { cmpCsv(b.dataset.cmpcsv, b); return; }
       if ((b = q('[data-cs]'))) { C.scope = { kind: b.dataset.cs, key: b.dataset.k, label: b.dataset.l }; C.q = ''; C.sug = false; C.open = ''; drawCmp(); U.$('#ir-cmp', root).scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       if ((b = q('[data-cbk]'))) {

@@ -7,6 +7,8 @@ window.FF = window.FF || {};
   const U = FF.util, esc = U.esc, fmt = (n) => (n == null ? '—' : U.fmt(Number(n) || 0));
   const GROUPS = [['main', 'Main sheets', 'sheet'], ['dispatch', 'Dispatch sheets', 'truck'], ['courier', 'Courier sheets', 'box'], ['other', 'Other sheets', 'sheet'], ['built', 'Worked out on the Mac', 'zap']];
   const IC = {
+    down: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+    db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
     sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
     truck: '<path d="M1 6h13v10H1z"/><path d="M14 9h4l4 4v3h-8z"/><circle cx="5.5" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/>',
     box: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
@@ -57,10 +59,28 @@ window.FF = window.FF || {};
       <section class="card ds-card"><div class="table-wrap no-tools"><table class="tbl ds-tbl"><thead><tr><th>Data</th><th>Used on</th><th>Sheet last changed</th><th>Mac last read</th><th>Rows</th><th>Status now</th><th>Next auto check</th><th>Action</th></tr></thead><tbody>${body || '<tr><td colspan="8" class="dim">Nothing matches.</td></tr>'}</tbody></table></div>
       <p class="dim small ds-foot">Sheet last changed = when new rows came into the sheet. Mac last read = when this Mac last checked it. Copy kept on the Mac = pages and the robot still answer when Google is slow.</p></section>`;
     if (keep) { const i = el.querySelector('[data-ds-q]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    const hero = el.querySelector('.ds-hero'), A = v.arch;   // 🗄️ v3.125.1104 — issuance archive on this Mac
+    if (hero && A) {
+      const L = Object.keys(A).sort().reverse(), nm = (ym) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+      hero.insertAdjacentHTML('afterend', `<section class="card ds-card ds-arch"><div class="ds-arch-h">${svg('db', 16)}<b>Issuance archive on this Mac</b><span class="dim small">The EIR sheet keeps about 95 days. Each finished month is saved here by itself, and pages use it once the sheet no longer has the whole month.</span></div>
+        <div class="ds-arch-l">${L.length ? L.map((ym) => `<span class="ds-arch-m"><b>${esc(nm(ym))}</b>${U.fmt(A[ym].total)} tags</span>`).join('') : '<span class="dim small">Nothing saved yet: the first finished month is saved the next time issuance is read.</span>'}</div>
+        ${v.raw && v.raw.on ? `<div class="ds-arch-h" style="margin-top:6px"><b>Tag-level rows (every row, ${v.raw.keep} months kept)</b>${v.raw.running ? '<span class="dim small">Saving now…</span>' : ''}${d.admin && !v.raw.running ? `<button type="button" class="btn small" data-ds-raw>${svg('refresh', 14)}Save now</button>` : ''}<span class="dim small">Saved every night at 11 PM for each finished month the sheets still have from its first day and for the running month, by column so repeating values are kept once. The Tag Tracker finds old tags here; tap a month to download it as Excel.${v.raw.err ? ` Last problem: ${esc(v.raw.err)}` : ''}</span></div>
+        ${['ff', 'gv'].map((src) => { const M = Object.values(v.raw.months || {}).filter((m) => m.src === src).sort((a, b) => (a.ym < b.ym ? 1 : -1)); return `<div class="ds-arch-l"><span class="ds-arch-src">${src === 'ff' ? 'FF · EIR' : 'GV · GV Master / GV API'}</span>${M.length ? M.map((m) => (d.admin ? `<a class="ds-arch-m dl" href="/api/raw-archive?download=${esc(m.src)}-${esc(m.ym)}" download title="Download ${esc(nm(m.ym))} as Excel">${svg('down', 13)}<b>${esc(nm(m.ym))}</b>${U.fmt(m.n)} rows${m.bytes ? ` · ${U.fmt(Math.max(1, Math.round(m.bytes / 1024)))} KB` : ''}</a>` : `<span class="ds-arch-m"><b>${esc(nm(m.ym))}</b>${U.fmt(m.n)} rows</span>`)).join('') : '<span class="dim small">Nothing saved yet.</span>'}</div>`; }).join('')}
+        ${v.raw.counts ? ['ff', 'gv'].map((ch) => { const M = v.raw.counts[ch] || []; return `<div class="ds-arch-l"><span class="ds-arch-src">${ch === 'ff' ? 'FF counts · payout sheet' : 'GV counts · GV API'}</span>${M.length ? M.map((m) => `<span class="ds-arch-m"><b>${esc(nm(m.ym))}</b>${U.fmt(m.n)} tags</span>`).join('') : `<span class="dim small">${v.raw.counts.todo ? 'Being read, one month at a time.' : 'Nothing saved yet.'}</span>`}</div>`; }).join('') : ''}
+        ${v.raw.side && (v.raw.side.chassis.length || v.raw.side.tollRows) ? `<div class="ds-arch-l"><span class="ds-arch-src">Chassis · Toll</span>${v.raw.side.chassis.length ? `<span class="ds-arch-m"><b>Chassis closure</b>${v.raw.side.chassis.length} month${v.raw.side.chassis.length > 1 ? 's' : ''} (${esc(nm(v.raw.side.chassis[0]))} →)</span>` : ''}${v.raw.side.tollRows ? `<span class="ds-arch-m"><b>Toll debit</b>${U.fmt(v.raw.side.tollRows)} rows</span>` : ''}</div>` : ''}${driveLine(v.raw.drive, d.admin)}` : ''}</section>`);
+    }
+  }
+  // 🛟 v3.125.1137 — the copy of this Mac's saved data in Google Drive (admin only)
+  function driveLine(D, admin) {
+    if (!admin || !D || !D.on) return '';
+    const when = D.lastOk ? new Date(D.lastOk).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+    const what = D.running ? 'Copying now…' : when ? `Last copy ${esc(when)} · ${U.fmt(D.files)} file${D.files === 1 ? "" : "s"} · ${(D.bytes / 1048576).toFixed(1)} MB` : 'The first copy is made in a few minutes';
+    return `<div class="ds-arch-l"><span class="ds-arch-src">Copy in Google Drive</span><span class="dim small">${what}${D.err && !D.running ? ' · the last try did not finish, it tries again by itself' : ''} · every 6 hours, changed files only</span>${D.url ? `<a class="btn small" href="${esc(D.url)}" target="_blank" rel="noopener">${svg('db', 14)}Open</a>` : ''}${D.running ? '' : `<button type="button" class="btn small" data-ds-drive>${svg('refresh', 14)}Copy now</button>`}</div>`;
   }
   async function load() {
     clearTimeout(v.t);
     try { v.d = await FF.auth.api('/api/data-status'); } catch (e) { if (!v.d && v.root) v.root.innerHTML = '<section class="card ds-card"><p class="dim">The data status could not be read just now. It tries again in a moment.</p></section>'; }
+    if (v.d && v.d.mac && FF.model && FF.model.archiveStatus && (!v.archAt || Date.now() - v.archAt > 5 * 60e3 || (v.raw && (v.raw.running || (v.raw.drive && v.raw.drive.running))))) { v.arch = await FF.model.archiveStatus(); try { v.raw = await FF.auth.api('/api/raw-archive'); } catch { v.raw = null; } v.archAt = Date.now(); }
     if (v.d) { FF.macData = v.d; paint(); }
     if (v.root && v.root.isConnected) v.t = setTimeout(load, v.d && v.d.counts && (v.d.counts.load || v.busy.size) ? 8e3 : 30e3);
   }
@@ -71,7 +91,7 @@ window.FF = window.FF || {};
   }
   function render(root) {
     root.innerHTML = '<div class="ds"><section class="card ds-card"><p class="dim">Reading the data status…</p></section></div>'; v.root = root.firstChild;
-    v.root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.dsGo) go({ id: b.dataset.dsGo }, b.dataset.dsGo); else if ('dsAll' in b.dataset) go({ all: true }); else if (b.dataset.dsF) { v.f = b.dataset.dsF; paint(); } });
+    v.root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-ds-drive')) { FF.auth.api('/api/raw-archive', 'POST', { drive: 'run' }).then(() => { U.toast('Copying to Google Drive · this page updates by itself', 'ok'); v.archAt = 0; if (v.raw && v.raw.drive) v.raw.drive.running = true; paint(); }).catch(() => U.toast('Could not start. Please try again.', 'error')); return; } if (b.hasAttribute('data-ds-raw')) { FF.auth.api('/api/raw-archive', 'POST', {}).then(() => { U.toast('Saving the tag-level rows · this page updates by itself', 'ok'); v.archAt = 0; if (v.raw) v.raw.running = true; paint(); }).catch(() => U.toast('Could not start. Please try again.', 'error')); return; } if (b.dataset.dsGo) go({ id: b.dataset.dsGo }, b.dataset.dsGo); else if ('dsAll' in b.dataset) go({ all: true }); else if (b.dataset.dsF) { v.f = b.dataset.dsF; paint(); } });
     let qt; v.root.addEventListener('input', (e) => { if (e.target.matches('[data-ds-q]')) { v.q = e.target.value; clearTimeout(qt); qt = setTimeout(paint, 150); } });
     load();
   }

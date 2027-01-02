@@ -14,7 +14,7 @@ window.FF = window.FF || {};
   const esc = U.esc;
   const fmt = (n, d) => U.fmt(n, d);
   const GROUPS = ['VC4', 'VC20', 'VC5+'];
-  const COLORS = { VC4: '#2563eb', VC20: '#fb923c', 'VC5+': '#c2410c' };   // v226 — site-wide class colours
+  const COLORS = { VC4: '#3c37a6', VC20: '#fdba74', 'VC5+': '#ea580c' };   // v3.125.1123 — site-wide chart colours
   const HIGH_GROWTH = 20;            // % — run-rate growth vs last month
   const norm = (s) => String(s === null || s === undefined ? '' : s).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   const normId = (v) => String(v === null || v === undefined ? '' : v).trim().replace(/\.0+$/, '').toUpperCase();
@@ -28,7 +28,7 @@ window.FF = window.FF || {};
     { id: 'inactive', label: 'Inactive', tone: 'red', hint: 'No issuance this month', pick: (a) => a.bucket !== 'active' },
     { id: 'in0', label: 'Inactive this month', tone: 'amber', hint: 'Issued last month · nothing yet this month', pick: (a) => a.bucket === 'in0' },
     { id: 'in2', label: 'Inactive 2 months', tone: 'orange', hint: 'Nothing this & last month · issued 2 months ago', pick: (a) => a.bucket === 'in2' },
-    { id: 'in3', label: 'Inactive 2+ months', tone: 'rose', hint: 'No issuance for 3+ months (or never)', pick: (a) => a.bucket === 'in3' },
+    { id: 'in3', label: 'Inactive 3+ months', tone: 'rose', hint: 'No issuance for 3+ months (or never)', pick: (a) => a.bucket === 'in3' },
     { id: 'degrowth', label: 'De-growth', tone: 'red', hint: 'Active, but fewer tags than the same days last month', pick: (a) => a.bucket === 'active' && a.growth !== null && a.growth < 0 },
     { id: 'high', label: `High growth (≥ +${HIGH_GROWTH}%)`, tone: 'green', hint: 'Up strongly vs the same days last month', pick: (a) => a.bucket === 'active' && a.growth !== null && a.growth >= HIGH_GROWTH }
   ];
@@ -124,7 +124,9 @@ window.FF = window.FF || {};
     agents.forEach((a) => {
       a.rate = (a.curMtd || 0) / elapsed;
       a.growth = a.lastMtd > 0 ? (((a.curMtd || 0) - a.lastMtd) / a.lastMtd) * 100 : null;
-      a.bucket = a.cur.t > 0 ? 'active' : a.last.t > 0 ? 'in0' : a.p2 > 0 ? 'in2' : 'in3';
+      a.life = FF.life ? FF.life.status(ch, { id: a.id, name: a.name }, { cur: a.cur.t, last: a.last.t, p2: a.p2, lastKey: a.lastKey, ym: curYm }) : null;   // v3.125.1128 — every saved month
+      a.bucket = a.cur.t > 0 ? 'active' : a.last.t > 0 ? 'in0' : a.p2 > 0 || (a.life && a.life.k === 'idle' && a.life.n === 2 && !a.life.more) ? 'in2' : 'in3';
+      if (a.life && a.life.lastKey > a.lastKey) a.lastKey = a.life.lastKey;
       a.ago = daysAgo(a.lastKey);
       a.activeDays = a.daysCur.size;
     });
@@ -154,7 +156,7 @@ window.FF = window.FF || {};
   // ------------------------------------------------------------------ small html helpers
   const pct = (p) => (p === null || p === undefined ? '<span class="dim">—</span>' : U.pctHtml(Math.abs(p) < 0.5 ? 0 : p, { decimals: 0 }));
   const dayLabel = (key) => { try { return U.labelDateKey(key); } catch { return key; } };
-  const agoText = (a) => (a.lastKey ? `${dayLabel(a.lastKey)} <small class="dim">${a.ago === 0 ? 'today' : `${a.ago}d ago`}</small>` : '<span class="dim">No issuance on record</span>');
+  const agoText = (a) => (a.lastKey ? `${dayLabel(a.lastKey)} <small class="dim">${a.ago === 0 ? 'today' : `${a.ago}d ago`}</small>` : `<span class="dim">${esc(a.life && a.life.k === 'idle' ? a.life.text : 'No issuance on record')}</span>`);
   const split = (b) => `<span class="pi-split"><i style="--c:${COLORS.VC4}">${fmt(b.VC4)}</i><i style="--c:${COLORS.VC20}">${fmt(b.VC20)}</i><i style="--c:${COLORS['VC5+']}">${fmt(b['VC5+'])}</i></span>`;
   const agentAttrs = (pr, a) => `data-mp-agent="${esc(a.name)}" data-mp-kind="${pr.ch}-agent" data-mp-id="${esc(a.id || '')}"`;
 
@@ -295,12 +297,13 @@ window.FF = window.FF || {};
   // ------------------------------------------------------------------ agent boxes
   function agentBoxesHtml(pr, an) {
     const a = an.me || { cur: blank(), last: blank(), lastMtd: 0, lastKey: '', ago: null, bucket: 'in3', growth: null, rate: 0, activeDays: 0 };
-    const state = { active: ['Active this month', 'green'], in0: ['Inactive this month', 'amber'], in2: ['Inactive 2 months', 'orange'], in3: ['Inactive 2+ months', 'rose'] }[a.bucket];
+    const state = { active: ['Active this month', 'green'], in0: ['Inactive this month', 'amber'], in2: ['Inactive 2 months', 'orange'], in3: [a.life && a.life.k === 'idle' ? a.life.short : a.life && a.life.k === 'never' ? 'No tag yet' : 'Inactive 3+ months', 'rose'] }[a.bucket];
+    if (a.bucket === 'active' && a.life && (a.life.k === 'new' || a.life.k === 'back')) state[0] = a.life.text;
     const box = (label, value, em, tone, txt) => `<div class="pi-box static t-${tone}${txt ? ' txt' : ''}"><small>${esc(label)}</small><b>${value}</b><em>${em}</em></div>`;
     // Issued / last month / growth / run-rate already sit in the KPI cards of this same view — only the
     // activity facts that are NOT repeated elsewhere are boxed here.
     return `<div class="pi-boxes pi-boxes-3">
-      ${box('Status', esc(state[0]), a.lastKey ? `Last issued ${esc(dayLabel(a.lastKey))} (${a.ago === 0 ? 'today' : `${a.ago}d ago`})` : 'No issuance on record', state[1], true)}
+      ${box('Status', esc(state[0]), a.lastKey ? `Last issued ${esc(dayLabel(a.lastKey))} (${a.ago === 0 ? 'today' : `${a.ago}d ago`})` : a.life && a.life.k === 'idle' ? esc(a.life.text) : 'No issuance on record', state[1], true)}
       ${box('Active days', `${fmt(a.activeDays)}<small class="dim"> / ${an.elapsed}</small>`, `${fmt(a.rate, 1)}/day run-rate · month-end at this pace ${fmt(Math.round(a.rate * an.dim))}`, 'amber')}
       ${box('Best day', an.best ? fmt(an.best.t) : '—', an.best ? esc(dayLabel(an.best.key)) : 'No issuing day yet', 'sky')}
     </div>`;

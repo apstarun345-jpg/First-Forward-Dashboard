@@ -175,6 +175,7 @@ FF.pages = FF.pages || {};
 
   async function analyse(monthParam, segParam) {
     const seg = SEGS.includes(segParam) ? segParam : 'all';
+    if (FF.life) await FF.life.ready(4000);
     const [dailyR, agentsR, stockR, masterR, gvStockR, ffWatchR, gvWatchR] = await Promise.allSettled([S.need('daily'), S.need('agents'), S.need('stock'), G.need('master'), G.need('stockClass'), watchOf('ff'), watchOf('gv')]);
     const watchRes = { ff: ffWatchR.status === 'fulfilled' ? ffWatchR.value : null, gv: gvWatchR.status === 'fulfilled' ? gvWatchR.value : null };
     const out = { errors: [], gvId: GV_ID(), seg };
@@ -281,7 +282,7 @@ FF.pages = FF.pages || {};
       const whole = seg === 'all';
       return { ch, seg, day, latest: chLatest, source: isFf ? 'EIR' : 'GV Master', cur: curS, last: lastS, lastMtd: lastMtdS, proj, projGrowth: lastS.total ? pct(proj, lastS.total) : null, mtdGrowth: whole ? pct(cur.total, lastMtd.total) : null, d,
         people: dAll.rows, tls: tlRoll(d.rows), conc: concentration(d.rows, curS.total), mo, curSeries, lastSeries, stock, stockRows: stockRows[ch], cover: avg ? stock / avg : 0, avg, mon, noLast: !lastS.total,
-        hasStock: stockOn, sv: sw, split, whole, wdN: wdOcc(chLatest), tlInfo: tlInfo[ch],
+        ym: out.cur, hasStock: stockOn, sv: sw, split, whole, wdN: wdOcc(chLatest), tlInfo: tlInfo[ch],
         vc4Share: whole && cur.total ? (cur.vc4 / cur.total) * 100 : 0, vc4ShareLast: whole && last.total ? (last.vc4 / last.total) * 100 : 0,
         replShare: cur.total ? (cur.replacement / cur.total) * 100 : 0, wrongShare: whole && cur.total ? (cur.wrongVrn / cur.total) * 100 : 0 };
     };
@@ -297,13 +298,13 @@ FF.pages = FF.pages || {};
   // Inactive = TL ke poore group (TL + agents) me 7+ din no issuance — ek agent inactive ho to TL innot active gina jaata.
   const DEG = -5, HIGH = -30, GROW = 5;
   const ST = {
-    growth: { label: 'Growth', icon: '🟢', rank: 6 }, new: { label: 'New', icon: '✨', rank: 7 }, stable: { label: 'Stable', icon: '🔵', rank: 5 },
+    growth: { label: 'Growth', icon: '🟢', rank: 6 }, new: { label: 'New', icon: '✨', rank: 7 }, back: { label: 'Came back', icon: '🔄', rank: 7 }, stable: { label: 'Stable', icon: '🔵', rank: 5 },
     degrowth: { label: 'De-growth', icon: '🟠', rank: 4 }, high: { label: 'High de-growth', icon: '🔴', rank: 3 },
-    inact1: { label: 'This month inactive', icon: '⏸️', rank: 2 }, inact2: { label: 'Inactive 2 months', icon: '💤', rank: 1 }, inact3: { label: 'Inactive 3 months', icon: '🪦', rank: 0 }
+    inact1: { label: 'This month inactive', icon: '⏸️', rank: 2 }, inact2: { label: 'Inactive 2 months', icon: '💤', rank: 1 }, inact3: { label: 'Inactive 3+ months', icon: '🪦', rank: 0 }
   };
-  function statusOf(cur, last, proj, m2, m3) {
-    if (!cur) { if (last > 0) return { k: 'inact1', g: -100 }; if (m2 > 0) return { k: 'inact2', g: null }; if (m3 > 0) return { k: 'inact3', g: null }; return { k: 'stable', g: null }; }
-    if (!last) return { k: 'new', g: null };
+  function statusOf(cur, last, proj, m2, m3, life) {
+    if (!cur) { if (last > 0) return { k: 'inact1', g: -100 }; if (m2 > 0) return { k: 'inact2', g: null }; if (m3 > 0) return { k: 'inact3', g: null }; return { k: life && life.k === 'idle' ? 'inact3' : 'stable', g: null }; }
+    if (!last) return { k: m2 > 0 || m3 > 0 || (life && life.k === 'back') ? 'back' : 'new', g: null };
     const g = pct(proj, last);
     return { k: g >= GROW ? 'growth' : g > DEG ? 'stable' : g > HIGH ? 'degrowth' : 'high', g };
   }
@@ -312,7 +313,8 @@ FF.pages = FF.pages || {};
     const cur = sum('cur'), last = sum('last'), proj = sum('proj'), stock = sum('stock'), m2 = sum('m2'), m3 = sum('m3');
     const inacts = rows.map((r) => r.inact).filter((x) => x !== undefined && x !== null);
     const inact = c.hasStock && inacts.length ? Math.min(...inacts) : null;
-    const st = statusOf(cur, last, proj, m2, m3), day = Math.max(1, c.day || 1);
+    const L = FF.life && FF.life.on ? FF.life.status(ch, { tl: type === 'tl', id, name }, { cur, last, p2: m2, ym: c.ym }) : null;
+    const st = statusOf(cur, last, proj, m2, m3, L), day = Math.max(1, c.day || 1);
     const avg = cur / day, cover = avg > 0 ? stock / avg : (stock > 0 ? Infinity : 0);
     const wd = [0, 0, 0, 0, 0, 0, 0]; rows.forEach((r) => { if (r.wd) for (let i = 0; i < 7; i++) wd[i] += r.wd[i]; });
     let tlMobile = '';
@@ -420,7 +422,7 @@ FF.pages = FF.pages || {};
   // ---------------------------------------------------------------- v3.125.1002 — Overview: boxes first, one list of agents, one list of TLs
   // Every agent is in exactly one box. Active = tags this month (by projection against last month), inactive = none this month (by how long).
   const BX = {
-    act: ['All active', '#15803d', ''], H: ['High growth', '#14532d', '+30% or more'], G: ['Growth', '#15803d', '+5% to +30%'], S: ['Steady', '#475569', 'within 5%'], D: ['De-growth', '#a15c07', '5% to 30% down'], X: ['High de-growth', '#b91c1c', '30% or more down'], N: ['New joined', '#1d4ed8', 'first tags this month'], B: ['Came back', '#0f766e', 'after a gap'],
+    act: ['All active', '#15803d', ''], H: ['High growth', '#14532d', '+30% or more'], G: ['Growth', '#15803d', '+5% to +30%'], S: ['Steady', '#475569', 'within 5%'], D: ['De-growth', '#a15c07', '5% to 30% down'], X: ['High de-growth', '#b91c1c', '30% or more down'], N: ['New joined', '#1d4ed8', 'first tags this month'], B: ['Came back', '#0f766e', 'old agents, after a gap'],
     quiet: ['Quiet for 7+ days', '#0e7490', ''], inn: ['Total inactive', '#7f1d1d', ''], 0: ['This month', '#a15c07', ''], 1: ['2 months', '#c2410c', ''], 2: ['3 months', '#b91c1c', ''], 3: ['4+ months, only stock', '#7f1d1d', '']
   };
   const QUIET = 'quiet';   // tags this month, but none for 7+ days (also counted in one of the active boxes)
@@ -432,13 +434,15 @@ FF.pages = FF.pages || {};
   const NO_TL = /^(direct|na|n a|unknown tl|)$/i;
   const inSel = (c, sel) => (sel === 'act' ? 'HGSDXNB'.includes(c) : sel === 'inn' ? '0123'.includes(c) : c === sel);
   /** which box an agent belongs to ('' = nothing in 4 months and no stock) */
+  function lifeOf(ch, ym, who, p) { return FF.life && FF.life.on ? FF.life.status(ch, who, { cur: p.cur, last: p.last, p2: p.m2, ym }) : null; }   // v3.125.1128 — over every saved month
   function boxOf(p) {
     if (p.cur > 0) {
-      if (!(p.last > 0)) return p.m2 > 0 || p.m3 > 0 ? 'B' : 'N';
+      if (!(p.last > 0)) return p.m2 > 0 || p.m3 > 0 || (p.life && p.life.k === 'back') ? 'B' : 'N';
       const g = pct(p.proj, p.last);
       return g >= 30 ? 'H' : g >= GROW ? 'G' : g > DEG ? 'S' : g > HIGH ? 'D' : 'X';
     }
-    return p.last > 0 ? '0' : p.m2 > 0 ? '1' : p.m3 > 0 ? '2' : p.stock > 0 ? '3' : '';
+    const off = p.life && p.life.k === 'idle' && !p.life.more ? p.life.n : 0;   // the saved months know more than the sheets
+    return p.last > 0 ? '0' : p.m2 > 0 || (off === 2 && p.stock > 0) ? '1' : p.m3 > 0 || (off === 3 && p.stock > 0) ? '2' : p.stock > 0 ? '3' : '';
   }
   /** agents + TLs of both channels, once per analysis */
   function boardOf(a) {
@@ -450,6 +454,7 @@ FF.pages = FF.pages || {};
       src.forEach((p) => { if (!p.direct && clean(p.id) && norm(p.name) === norm(p.tl)) selfId.set(norm(p.tl), clean(p.id)); });
       src.forEach((p) => {
         const e = { ...p, ch, id: clean(p.id), tl: clean(p.tl), stock: c.hasStock ? p.stock || 0 : 0 };
+        e.life = lifeOf(ch, a.cur, { id: e.id, name: e.name }, e);
         e.box = boxOf(e); if (!e.box) return;
         e.type = e.direct ? 'direct' : 'tl'; e.g = e.cur > 0 ? pct(e.proj, e.last) : e.last > 0 ? -100 : null;
         const noTl = NO_TL.test(norm(e.tl));
@@ -468,12 +473,12 @@ FF.pages = FF.pages || {};
       });
     });
     const tlList = [...tls.values()];
-    tlList.forEach((t) => { t.name = [...t.names].sort((x, y) => y[1] - x[1])[0][0]; t.g = pct(t.proj, t.last); if (!t.cur && !t.last) t.g = null; t.state = !t.cur ? 's' : t.proj < 15 ? 'a' : 'w'; });
+    tlList.forEach((t) => { t.name = [...t.names].sort((x, y) => y[1] - x[1])[0][0]; t.g = pct(t.proj, t.last); if (!t.cur && !t.last) t.g = null; t.life = lifeOf(t.ch, a.cur, { tl: true, id: t.id, name: t.name }, t); t.state = !t.cur ? 's' : t.proj < 15 ? 'a' : 'w'; });
     // v3.125.1004 — a TL is never judged by the TL's own ID (it mostly holds the team's stock): box, issuance, growth and stock are those of the whole team.
     // `v` = the numbers a row shows. Totals keep using the ID's own numbers, so nothing is counted twice.
     people.forEach((e) => {
       const t = e.ownId ? e.team : null;
-      e.v = t ? { cur: t.cur, last: t.last, m2: t.m2, m3: t.m3, proj: t.proj, stock: t.stock, inact: t.inact } : e;
+      e.v = t ? { cur: t.cur, last: t.last, m2: t.m2, m3: t.m3, proj: t.proj, stock: t.stock, inact: t.inact, life: t.life } : e;
       if (t) { e.box = boxOf(t) || e.box; e.g = t.cur > 0 ? pct(t.proj, t.last) : t.last > 0 ? -100 : null; }
       e.on = 'HGSDXNB'.includes(e.box);
       if (e.team) { if (e.on) e.team.active++; else { e.team.idleN++; e.team.idleStock += e.stock; } }
@@ -510,7 +515,7 @@ FF.pages = FF.pages || {};
   }
   const bxBtn = (attr, on, c, t, n, s) => `<button type="button" class="axb-box ${on ? 'on' : ''}" style="--c:${c}" ${attr} aria-pressed="${on}"><span>${t}</span><b>${n}</b><em>${s || '&nbsp;'}</em></button>`;
   const pill = (c, t, note) => `<span class="axb-pill" style="--c:${c}">${t}</span>${note ? `<small class="axb-sub">${note}</small>` : ''}`;
-  const grow = (g, isNew) => (g === null ? (isNew ? '<b class="axb-g new">new</b>' : '<span class="dim">—</span>') : `<b class="axb-g ${g >= GROW ? 'up' : g <= HIGH ? 'down' : g <= DEG ? 'warn' : ''}">${pctTxt(g)}</b>`);
+  const grow = (g, isNew, isBack) => (g === null ? (isNew ? `<b class="axb-g ${isBack ? 'up' : 'new'}">${isBack ? 'back' : 'new'}</b>` : '<span class="dim">—</span>') : `<b class="axb-g ${g >= GROW ? 'up' : g <= HIGH ? 'down' : g <= DEG ? 'warn' : ''}">${pctTxt(g)}</b>`);
   const share = (n, t) => `${t ? Math.round((n / t) * 100) : 0}%`;
   function board(a, ui) {
     const all = boardOf(a), hasStock = ['gv', 'ff'].some((ch) => (ui.ch === 'all' || ui.ch === ch) && a.channels[ch] && a.channels[ch].hasStock);
@@ -533,18 +538,19 @@ FF.pages = FF.pages || {};
     const teamTxt = (e) => e.ownId ? `<small class="axb-sub good">Whole team, ${fmt(e.team.agents)} ID${e.team.agents === 1 ? '' : 's'}</small>` : ('0123'.includes(e.box) && e.team ? (e.team.state === 's' ? '<small class="axb-sub bad">Whole team stopped</small>' : e.team.state === 'a' ? '<small class="axb-sub warn">Team almost stopped</small>' : '<small class="axb-sub good">Team is working</small>') : e.fk ? '<small class="axb-sub">Set as direct</small>' : '');
     const tlTxt = (e) => (e.direct && !e.fk ? 'Direct' : e.tl || '—');
     const inTxt = { 0: 'Inactive this month', 1: 'Inactive 2 months', 2: 'Inactive 3 months', 3: 'Inactive 4+ months' };
-    const stTxt = (e) => (inTxt[e.box] || BX[e.box][0]);
+    const stTxt = (e) => { const L = (e.v && e.v.life) || (e.team && e.ownId && e.team.life) || e.life; return e.box === '3' && L && L.k === 'idle' && L.n > 3 && !L.more ? `Inactive ${L.n} months` : e.box === '3' && L && L.k === 'never' ? 'No tag on record' : inTxt[e.box] || BX[e.box][0]; };
+    const stNote = (e) => { const L = (e.v && e.v.life) || e.life; return !L ? '' : e.box === 'B' ? L.text : e.box === 'N' ? 'first tag ever this month' : a.isCurrent && e.box === '0' && L.days != null ? `last tag ${L.days} days ago` : '123'.includes(e.box) && L.k === 'idle' && / · /.test(L.text) ? L.text.replace(/^.*? · /, '') : ''; };
     const cols = [{ k: '#', h: '#', cls: 'c' },
       { k: 'name', h: W[0], v: (e) => shown(e).toLowerCase(), t: shown, c: (e) => `<button type="button" class="ax-name" data-drill="${esc(shown(e))}">${esc(shown(e))}</button><span class="ax-b ${e.ch}">${CH[e.ch].short}</span>${e.ownId ? '<span class="ax-via">TL</span>' : ''}`, cls: 'l' },
       C_ID, ...C_MOB(),
       T ? { k: 'tl', h: 'Team', v: (e) => e.team.agents, t: (e) => `${e.team.active} active of ${e.team.agents}`, c: (e) => `<span style="white-space:nowrap"><b>${fmt(e.team.active)}</b> of ${fmt(e.team.agents)}</span><small class="axb-sub" style="white-space:nowrap">active IDs</small>`, cls: 'l' }
         : { k: 'tl', h: 'TL', v: (e) => tlTxt(e).toLowerCase(), t: tlTxt, c: (e) => `${esc(tlTxt(e))}${teamTxt(e)}`, cls: 'l' },
-      { k: 'st', h: 'Status', t: stTxt, c: (e) => pill(BX[e.box][1], stTxt(e), e.box === '1' ? `last ${fmt(e.v.m2)} in ${U.labelYM(a.m2)}` : e.box === '2' ? `last ${fmt(e.v.m3)} in ${U.labelYM(a.m3)}` : e.on && e.v.inact >= 7 && e.v.inact < 99 ? `no tags for ${e.v.inact} days` : ''), cls: 'l' },
+      { k: 'st', h: 'Status', t: stTxt, c: (e) => pill(BX[e.box][1], stTxt(e), e.box === '1' && e.v.m2 ? `last ${fmt(e.v.m2)} in ${U.labelYM(a.m2)}` : e.box === '2' && e.v.m3 ? `last ${fmt(e.v.m3)} in ${U.labelYM(a.m3)}` : e.on && e.v.inact >= 7 && e.v.inact < 99 ? `no tags for ${e.v.inact} days` : stNote(e)), cls: 'l' },
       ...(isQ ? [{ k: sel, h: QB[sel][0], v: (e) => e[sel], t: (e) => e[sel], c: (e) => `<b>${fmt(e[sel])}</b> <span class="dim">${pctOf(e[sel], e.cur)}</span>`, cls: 'r' }] : []),
       C_NUM('last', lastL, (e) => e.v.last, { t: (e) => e.v.last }), C_NUM('cur', curL, (e) => e.v.cur, { t: (e) => e.v.cur }),
       { k: 'proj', h: 'Projection', v: (e) => e.v.proj, t: (e) => Math.round(e.v.proj), c: (e) => fmt(e.v.proj), cls: 'r' },
       { k: 'delta', h: 'Change', v: (e) => e.v.proj - e.v.last, t: (e) => Math.round(e.v.proj - e.v.last), c: (e) => sgn(e.v.proj - e.v.last), cls: 'r' },
-      { k: 'g', h: 'Growth', v: (e) => (e.g === null ? (e.on ? 1e6 : -1e6) : e.g), t: (e) => (e.g === null ? '' : Math.round(e.g)), c: (e) => grow(e.g, e.on), cls: 'r' },
+      { k: 'g', h: 'Growth', v: (e) => (e.g === null ? (e.on ? 1e6 : -1e6) : e.g), t: (e) => (e.g === null ? '' : Math.round(e.g)), c: (e) => grow(e.g, e.on, e.box === 'B'), cls: 'r' },
       ...(hasStock ? [{ k: 'stock', h: 'Stock', v: (e) => e.v.stock, t: (e) => e.v.stock, c: (e) => `<b>${fmt(e.v.stock)}</b>${e.ownId && e.team.agents > 1 ? `<small class="axb-sub">${fmt(T ? e.ownStock : e.stock)} in own ID</small>` : ''}`, cls: 'r' }, ...(T ? [{ k: 'idleStock', h: 'Idle stock', v: (e) => e.team.idleStock, t: (e) => e.team.idleStock, c: (e) => fmt(e.team.idleStock), cls: 'r' }] : [])] : [])];
     const head = isQ ? `Most ${QB[sel][0]}` : isIn && sel !== 'inn' ? inTxt[sel] : BX[sel][0], cc = isQ ? QB[sel][1] : BX[sel][1];
     const people = `<section class="axb-sec"><h3>Who is growing, who is falling, who has stopped</h3><p>${T ? 'Click a box. Its TLs open in the list below. Every figure is that of the whole team; the agents of a team are not listed.' : 'Click a box. Its agents open in the list below. A TL is shown with the whole team: team issuance and team stock.'}</p>
@@ -563,7 +569,7 @@ FF.pages = FF.pages || {};
       { k: 'active', h: 'Active agents', v: (t) => t.active, t: (t) => `${t.active} of ${t.agents}`, c: (t) => `<b>${t.active}</b> of ${t.agents}`, cls: 'r' },
       C_NUM('last', lastL, (t) => t.last, { t: (t) => t.last }), C_NUM('cur', curL, (t) => t.cur, { t: (t) => t.cur }),
       { k: 'proj', h: 'Projection', v: (t) => t.proj, t: (t) => Math.round(t.proj), c: (t) => fmt(t.proj), cls: 'r' },
-      { k: 'g', h: 'Growth', v: (t) => (t.g === null ? (t.cur > 0 ? 1e6 : -1e6) : t.g), t: (t) => (t.g === null ? '' : Math.round(t.g)), c: (t) => grow(t.g, t.cur > 0), cls: 'r' },
+      { k: 'g', h: 'Growth', v: (t) => (t.g === null ? (t.cur > 0 ? 1e6 : -1e6) : t.g), t: (t) => (t.g === null ? '' : Math.round(t.g)), c: (t) => grow(t.g, t.cur > 0, t.m2 > 0 || t.m3 > 0 || (t.life && t.life.k === 'back')), cls: 'r' },
       ...(hasStock ? [C_NUM('stock', 'Stock', (t) => t.stock, { t: (t) => t.stock }), { k: 'idleStock', h: 'With inactive agents', v: (t) => t.idleStock, t: (t) => t.idleStock, c: (t) => `<b>${fmt(t.idleStock)}</b>`, cls: 'r' }] : [])];
     const tList = tPick(tSel).filter((t) => found(t, [...t.names.keys()].join(' ')));
     const tlSec = `<section class="axb-sec"><h3>TLs</h3><p>Counted by TL ID, with the whole team</p>${tls.length ? `<div class="axb-grid axb-c4">${bT}</div><div class="axb-list" style="--c:${TB[tSel][1]}"><div><b>${TB[tSel][0]}: ${fmt(tList.length)}</b></div><button type="button" class="btn small" data-xls="t">⬇ Excel</button></div>${tableHtml('t', tCols, tList, ui.t.t, null, 10)}` : '<div class="ax-note">Direct agents have no TL. Choose TL + Direct, TL only or Actual Direct.</div>'}</section>`;

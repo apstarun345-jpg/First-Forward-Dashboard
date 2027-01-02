@@ -59,7 +59,7 @@ export function stockForecast(rows, stocks, last) {
 /** v3.125.1092 — new agents (FF and GV): first request → dispatched → delivered → first tag.
  *  New = first tag in the sheets at least 14 days after the sheets start, or a first-ever request in the last 60 days with no tag before it.
  *  rows: robot EIR rows (EIR + GV Master), requests: all tag requests, parcelMap: id → parcel view, seen: awb → [sent, delivered, back]. */
-export function newAgentJourney(rows, requests, parcelMap, seen, today) {
+export function newAgentJourney(rows, requests, parcelMap, seen, today, wasOld) {   // wasOld(ch, id, name, day): tags in a month the sheets no longer hold
   const ag = new Map(); let start = '';
   for (const r of rows || []) {
     if (!r || !r.date || r.date >= today) continue;
@@ -84,10 +84,11 @@ export function newAgentJourney(rows, requests, parcelMap, seen, today) {
     const q = L[0], day = String(q.at).slice(0, 10); if (day < cut) continue;
     const a = findAg(q.agent.name), f = a ? firstOf(a) : '';
     if (f && f < day) continue;                 // sold before the first request: not new
+    if (wasOld && wasOld(q.agent.channel === 'gv' ? 'gv' : 'ff', q.agent.agentId || q.agent.id, (a && a.name) || q.agent.name, f || day)) continue;
     put(a ? `a:${agentKeyName(a.name)}` : k, { name: (a && a.name) || String(q.agent.name || '').trim(), id: String((L.find((y) => y.agent.agentId || y.agent.id) || q).agent.agentId || (L.find((y) => y.agent.agentId || y.agent.id) || q).agent.id || ''), ch: q.agent.channel === 'gv' ? 'gv' : (a ? a.ch : 'ff'), tl: (a && a.tl) || q.agent.tl || '', a, reqs: L });
   }
   // (b) from the issuance
-  for (const a of ag.values()) { const f = firstOf(a); if (!f || f < late || f < cut) continue; const key = `a:${agentKeyName(a.name)}`; if (!out.has(key)) { const L = [...byAgent.entries()].find(([k2, R]) => R.some((q) => findAg(q.agent.name) === a)); put(key, { name: a.name, id: L ? String(L[1][0].agent.agentId || L[1][0].agent.id || '') : '', ch: a.ch, tl: a.tl, a, reqs: L ? L[1] : [] }); } }
+  for (const a of ag.values()) { const f = firstOf(a); if (!f || f < late || f < cut || (wasOld && wasOld(a.ch, '', a.name, f))) continue; const key = `a:${agentKeyName(a.name)}`; if (!out.has(key)) { const L = [...byAgent.entries()].find(([k2, R]) => R.some((q) => findAg(q.agent.name) === a)); put(key, { name: a.name, id: L ? String(L[1][0].agent.agentId || L[1][0].agent.id || '') : '', ch: a.ch, tl: a.tl, a, reqs: L ? L[1] : [] }); } }
   const list = [...out.values()].map((x) => {
     const q = x.reqs[0] || null, v = q ? parcelMap.get(q.id) : null, sentDay = (v && v.d) || (q && q.dispatchedAt ? String(q.dispatchedAt).slice(0, 10) : '');
     const sx = v && v.a && seen ? seen[v.a] : null, delDay = sx && sx[1] ? sx[1] : '';

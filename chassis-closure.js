@@ -251,6 +251,7 @@ export function createChassisService(deps) {
   return {
     run,
     async view() { let book; try { book = await ensure(); } catch { return { header: [], rows: [], days: [], last: st.last, loading: true }; } const t = flatTable(book); return { header: t.header, rows: t.rows, days: Object.keys(book.days || {}).sort(), last: st.last }; },
-    status: () => ({ last: st.last, running: !!st.running, loaded: st.loaded })
+    status: () => ({ last: st.last, running: !!st.running, loaded: st.loaded }),
+    book: async () => { try { return await ensure(); } catch { return null; } }   // v3.125.1114 — the Mac keeps older days in its archive
   };
 }

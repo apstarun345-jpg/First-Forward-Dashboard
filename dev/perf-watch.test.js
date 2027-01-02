@@ -48,7 +48,7 @@ test('perfWatch: clicking a segment shows its full list; CSV exports that list',
   const click = (el) => listeners.click.forEach((f) => f({ target: { closest: (sel) => (el[sel] ? el.node : null) } }));
   const segBtn = { '[data-pw-seg]': true, node: { dataset: { pwSeg: 'in2m' } } };
   click(segBtn);
-  assert.match(host.innerHTML, /Inactive 2 months/);
+  assert.match(host.innerHTML, /Inactive 2\+ months/);
   assert.match(host.innerHTML, /Total \(1\)/);
   const tbody = (h) => h.split('<tbody>')[1].split('</tbody>')[0];
   assert.ok(tbody(host.innerHTML).includes('Dead') && !tbody(host.innerHTML).includes('>Grow<'), 'only the 2-month-inactive agent is listed');

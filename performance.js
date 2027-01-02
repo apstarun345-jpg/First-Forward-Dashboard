@@ -140,6 +140,7 @@ FF.pages = FF.pages || {};
   }
   const GROWTH_HIGH = 25;
   /** EIR daily se activity + growth + status (sheet ke khali/stale REPORT columns ki jagah). */
+  try { window.addEventListener('ff:life', () => { state.sourceTable = null; }); } catch { /* tests */ }   // the saved months came after the agents: built again with them next time
   function applyActivity(a, idx) {
     if (!idx || !idx.latest) return;
     const days = idx.agentDays.get(norm(a.name));
@@ -152,20 +153,23 @@ FF.pages = FF.pages || {};
     a.activeDays = actD;
     a.lastIssueKey = last;
     const issuedThisMonth = a.curTotal > 0;
-    if (!last) { a.inactiveDays = 99; a.activeCat = 'inactive-month'; a.lastActive = a.lastTotal > 0 ? 'Inactive in month' : 'No issuance'; }
+    // v3.125.1128 — new / came back / inactive for how long come from every saved month (agentLife.js), not only from this and last month
+    const life = FF.life ? FF.life.status('ff', { id: [a.agentId, a.id].filter(Boolean), name: a.name }, { cur: a.curTotal, last: a.lastTotal, lastKey: last, ym: idx.cur }) : null;
+    a.life = life; if (life && life.lastKey > last) { last = life.lastKey; a.lastIssueKey = last; }
+    if (!last) { a.inactiveDays = life && life.k === 'idle' ? life.n * 30 : 99; a.activeCat = 'inactive-month'; a.lastActive = life && life.k === 'idle' ? life.short : a.lastTotal > 0 ? 'Inactive in month' : 'No issuance'; }
     else {
       const dd = Math.round((idx.latest - U.parseDate(last)) / 86400000);
-      a.inactiveDays = issuedThisMonth ? dd : 99;
+      a.inactiveDays = dd;
       a.activeCat = !issuedThisMonth ? 'inactive-month' : dd <= 0 ? 'active' : dd <= 3 ? 'inactive-3' : dd <= 7 ? 'inactive-7' : 'inactive-8';
-      a.lastActive = !issuedThisMonth ? 'Inactive in month' : dd <= 0 ? 'Active' : `${dd} day${dd > 1 ? 's' : ''} inactive`;
+      a.lastActive = !issuedThisMonth ? `${dd} days inactive` : dd <= 0 ? 'Active' : `${dd} day${dd > 1 ? 's' : ''} inactive`;
     }
     const proj = a.curProjected || 0, lt = a.lastTotal || 0;
     const g = lt > 0 ? Math.round((proj / lt - 1) * 100) : null;
     a.growthNum = g;
     a.growth = g === null ? '' : `${g > 0 ? '▲ +' : g < 0 ? '▼ ' : ''}${g}%`;
     a.growthAbs = Math.round(proj - lt);
-    a.perfStatus = a.curTotal <= 0 ? (lt > 0 ? 'Inactive' : 'No issuance') : lt <= 0 ? 'New' : g >= GROWTH_HIGH ? 'High Growth' : g >= 0 ? 'Growth' : 'De-Growth';
-    a.agentStatus = ({ 'High Growth': '🚀 High Growth', Growth: '🟢 Growth', 'De-Growth': '🔻 De-Growth', New: '🆕 New', Inactive: '🔴 Inactive', 'No issuance': '⚪ No issuance' })[a.perfStatus];
+    a.perfStatus = a.curTotal <= 0 ? (lt > 0 ? 'Inactive' : 'No issuance') : lt <= 0 ? (life && life.k === 'back' ? 'Came back' : 'New') : g >= GROWTH_HIGH ? 'High Growth' : g >= 0 ? 'Growth' : 'De-Growth';
+    a.agentStatus = ({ 'High Growth': '🚀 High Growth', Growth: '🟢 Growth', 'De-Growth': '🔻 De-Growth', New: '🆕 New', 'Came back': '🔄 Came back', Inactive: '🔴 Inactive', 'No issuance': '⚪ No issuance' })[a.perfStatus];
   }
   function eirDays(index) {
     if (!index || !index.latest) return null;
@@ -389,7 +393,7 @@ FF.pages = FF.pages || {};
         const lt = g.tlLastTotal || 0;
         g.tlGrowthNum = lt > 0 ? Math.round((g.tlProjected / lt - 1) * 100) : null;
         g.tlGrowth = g.tlGrowthNum === null ? '' : `${g.tlGrowthNum > 0 ? '▲ +' : g.tlGrowthNum < 0 ? '▼ ' : ''}${g.tlGrowthNum}%`;
-        g.tlStatus = g.tlCurTotal <= 0 ? (lt > 0 ? '🔴 Inactive' : '⚪ No issuance') : lt <= 0 ? '🆕 New' : g.tlGrowthNum >= GROWTH_HIGH ? '🚀 High Growth' : g.tlGrowthNum >= 0 ? '🟢 Growth' : '🔻 De-Growth';
+        g.tlStatus = g.tlCurTotal <= 0 ? (lt > 0 ? '🔴 Inactive' : '⚪ No issuance') : lt <= 0 ? (FF.life && FF.life.status('ff', { tl: true, id: g.tlId, name: g.tlName }, { cur: g.tlCurTotal, last: lt }).k === 'back' ? '🔄 Came back' : '🆕 New') : g.tlGrowthNum >= GROWTH_HIGH ? '🚀 High Growth' : g.tlGrowthNum >= 0 ? '🟢 Growth' : '🔻 De-Growth';
       }
       g.todayActive = g.agents.filter((a) => a.activeCat === 'active').length;
       g.recentActive = g.agents.filter((a) => a.activeCat === 'active' || a.activeCat === 'inactive-3').length;
@@ -406,7 +410,9 @@ FF.pages = FF.pages || {};
     // datasets jo agent ka naam/ID/TL/stock/issuance dete hain. Heavy `agentDailyClass` (agent ×
     // date × class) skip hota hai — uske bina bhi suggestions bilkul same aati hain.
     const light = !!(opts && opts.light);
+    const lifeP = !light && FF.life ? FF.life.ready(4000) : null;
     const table = await S.need('report', light ? { only: true } : undefined);
+    if (lifeP) await lifeP;
     if (light) {
       await Promise.allSettled([S.need('daily', { only: true }), S.need('agentClass', { only: true })]);
     } else {
@@ -569,7 +575,7 @@ FF.pages = FF.pages || {};
     { key: 'growth', label: 'Growth', num: true, sortValue: (a) => a.growthNum, render: (a) => trend(a.growth) },
     { key: 'weekTotal', label: '7 days', sortValue: (a) => a.weekTotal, render: (a) => `<span class="spark-wrap">${C.spark(a.week)}<b>${fmt(a.weekTotal)}</b></span>` },
     { key: 'activeDays', label: 'Active days', num: true, sortValue: (a) => a.activeDays, render: (a) => fmt(a.activeDays) },
-    { key: 'lastActive', label: 'Last active', sortValue: (a) => a.inactiveDays, render: (a) => badge(a.lastActive) },
+    { key: 'lastActive', label: 'Last active', sortValue: (a) => a.inactiveDays, render: (a) => (a.life && a.life.k === 'idle' ? `<span title="${esc(a.life.text)}">${badge(a.life.n > 1 ? a.life.short : a.lastActive)}</span>` : badge(a.lastActive)) },
     { key: 'agentStatus', label: 'Status', sortValue: (a) => a.agentStatus, render: (a) => badge(a.agentStatus) },
     { key: 'stockTotal', label: 'Stock VC4 / Comm', num: true, sortValue: (a) => a.stockTotal, render: (a) => `<b>${fmt(a.stockVc4)}</b> <small class="dim">/ ${fmt(a.stockNvc4)}</small>` },
     { key: 'agentStockDays', label: 'Stock days', num: true, sortValue: (a) => a.agentStockDays, render: (a) => fmt(a.agentStockDays) },

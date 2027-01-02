@@ -1,0 +1,10 @@
+/* 👤 v3.125.1115 — Customer history */
+.mc-hist { padding: 14px 16px; display: grid; gap: 10px; margin-bottom: 14px; }
+.mc-hist-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .mc-hist-h span { flex-basis: 100%; }
+.mc-hist-f { display: flex; gap: 8px; flex-wrap: wrap; } .mc-hist-f .input { flex: 1 1 240px; max-width: 360px; }
+.mc-hist-err { margin: 0; color: #b91c1c; font-size: 13px; }
+.mc-hist-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; }
+.mc-hist-sum span { padding: 3px 10px; border-radius: 999px; background: #dbeafe; color: #1e3a8a; font-weight: 600; }
+.mc-hist-sum .btn { margin-left: auto; }
+.mc-hist-from { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #dcfce7; color: #166534; } .mc-hist-from.archive { background: #fef3c7; color: #92400e; }
+html[data-theme='dark'] .mc-hist-sum span { background: rgba(37, 99, 235, .2); color: #bfdbfe; }

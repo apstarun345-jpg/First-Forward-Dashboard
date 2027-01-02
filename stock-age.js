@@ -217,6 +217,24 @@ export function gvOnlyRemark(index, r) {
   if (index && (!index._gvOnly || index._gvOnlyAt !== index.at)) gvOnlyList(index);
   return (index && index._gvOnlyRemark && index._gvOnlyRemark.get(r)) || (rowGvUnassigned(r) ? GVONLY_REMARK_UNASSIGNED : GVONLY_REMARK_NONE);
 }
+/** v3.125.1131 — Home "Stock in field" split: who holds the tags, VC4/VC20 vs VC5+.
+ *  FF (StockDataa): agents = ff + both buckets · GV agents = FF office tags that a GV agent holds · office = in no one's hands.
+ *  GV (Tag Assignment, in stock only): agents = assigned · office = Not Assigned. Memoized per index. */
+export function homeSplit(index) {
+  if (!index) return null;
+  if (index._homeSplit && index._homeSplitAt === index.at) return index._homeSplit;
+  const small = (c) => /^VC(4|20)$/i.test(String(c || '').replace(/\s+/g, ''));
+  const z = () => ({ total: 0, vc4: 0, vc5p: 0 });
+  const add = (o, c, n) => { o.total += n; if (small(c)) o.vc4 += n; else o.vc5p += n; };
+  const ff = { agents: z(), gvAgents: z(), office: z() };
+  for (const r of (index.map && index.map.rows) || []) { add(ff.agents, r.cls, (r.ff || 0) + (r.both || 0)); add(ff.gvAgents, r.cls, r.gv || 0); add(ff.office, r.cls, r.office || 0); }
+  const gv = { agents: z(), office: z() };
+  const scan = (list) => { for (const r of list || []) { if (r[11] === 1) add(gv.agents, r[2], 1); else if (r[11] === 2) add(gv.office, r[2], 1); } };
+  if (index.gv) { scan(index.gv.raw); scan(index.gv.extraInStock); }
+  const out = { ff: index.map ? ff : null, gv: index.gv ? gv : null };
+  index._homeSplit = out; index._homeSplitAt = index.at;
+  return out;
+}
 export function gvOnlySummary(index) { return runSteps(gvOnlySummarySteps(index)); }
 export function* gvOnlySummarySteps(index) {
   const list = yield* gvOnlyListSteps(index);

@@ -75,7 +75,7 @@ FF.pages = FF.pages || {};
         const k = keyOf(r); if (!k) continue;
         const { name, id, key } = k;
         let o = map.get(key);
-        if (!o) { o = { name, id, tl: clean(r.tlName) || '', tlIds: new Set(), isNew: st.month > minYm && cache.firstYm.get(key) === st.month, vc4: 0, vc20: 0, vc5p: 0, total: 0, replacement: 0, chassis: 0, wrongVrn: 0 }; map.set(key, o); }
+        if (!o) { o = { name, id, tl: clean(r.tlName) || '', tlIds: new Set(), isNew: st.month > minYm && cache.firstYm.get(key) === st.month && !(FF.life && FF.life.isOld(channel, { id, name }, st.month) === true), vc4: 0, vc20: 0, vc5p: 0, total: 0, replacement: 0, chassis: 0, wrongVrn: 0 }; map.set(key, o); }
         [r.gvTlId, r.tlId, r.supervisorId].forEach((t) => { const k = idKey(t); if (k) o.tlIds.add(k); });
         const n = Number(r.n) || 1;
         o.total += n; o[data.grp(r)] += n;
@@ -519,7 +519,10 @@ FF.pages = FF.pages || {};
     const ctx = context || activityContext(person, [agent], ch);
     const key = activityKey(agent);
     const source = ctx.sources.get(key) || {};
-    const latestYm = ctx.latest.get(key) || '';
+    let latestYm = ctx.latest.get(key) || '';
+    const older = FF.life && FF.life.on ? FF.life.status(ch, { id: agent && (agent.id || agent.agentId), name: agent && (agent.name || agent.agentName) }, { cur: Number(agent && (agent.curTotal ?? agent.cur)) || 0 }) : null;   // v3.125.1128 — every saved month
+    if (older && older.k === 'idle' && older.lastKey && older.lastKey.slice(0, 7) > latestYm) latestYm = older.lastKey.slice(0, 7);
+    if (older && !latestYm && older.k === 'idle' && !older.more) { const m = FF.life.monthsOf(ch, { id: agent.id || agent.agentId, name: agent.name || agent.agentName }); latestYm = m[m.length - 1] || ''; }
     const curTotal = Number(agent && (agent.curTotal ?? agent.cur ?? (agent.totals && agent.totals.curTotal))) || Number(source.curTotal) || 0;
     const rawLastActive = clean(source.lastActive || source.tlLastActive || agent.lastActive || '');
     const rawStatus = clean(source.agentStatus || source.status || agent.agentStatus || agent.status || '');
@@ -533,11 +536,13 @@ FF.pages = FF.pages || {};
       else if (/\bactive\b/i.test(`${rawLastActive} ${rawStatus}`)) inactiveMonths = 0;
       else inactiveMonths = 1;
     }
+    const openEnd = !latestYm && older && older.k === 'idle' && older.more; if (openEnd && inactiveMonths > 0) inactiveMonths = 3;
+    const never = !latestYm && older && older.k === 'never' && curTotal <= 0;
     const status = inactiveMonths > 0 ? 'Inactive' : 'Active';
     return {
       activityStatus: status,
       inactiveMonths: inactiveMonths > 0 ? inactiveMonths : 0,
-      inactiveDuration: inactiveMonths > 0 ? `Inactive By ${inactiveMonths} Month` : '',
+      inactiveDuration: never ? 'No tag on record' : inactiveMonths > 0 ? `Inactive By ${inactiveMonths}${openEnd ? '+' : ''} Month` : '',
       lastActiveYm: latestYm,
       performanceStatus: rawStatus,
       lastActive: rawLastActive

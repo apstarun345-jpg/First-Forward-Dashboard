@@ -2088,7 +2088,9 @@ window.FF = window.FF || {};
       const t = pr.totals || {};
       if (!tot.size && (num(t.curTotal) > 0 || num(t.lastTotal) > 0)) return pr;   // the profile has sales the daily rows could not match: keep the old way
       if (!lastKey) return pr;
+      if (P.dataStartOf) dataStart = P.dataStartOf([...chTot.keys()]) || dataStart;
       const o = { dataStart }, wts = P.weekdayWeights(chTot, lastKey, 6);
+      const monthDays = lastKey.slice(0, 7) === ym ? Math.max(1, Number(lastKey.slice(8, 10))) : 1;   // v3.125.1120 — days of this month in the data; `span` is the pace window (up to 28 days)
       const soFar = (m) => { let n = 0; for (const [k, v] of m) if (k.slice(0, 7) === ym && k <= lastKey) n += v; return n; };
       const pT = P.pace(tot, lastKey, o), pC = P.pace(core, lastKey, o), pM = P.pace(comm, lastKey, o);
       const eT = P.expectMonth(pT, soFar(tot), lastKey, ym, wts), eC = P.expectMonth(pC, soFar(core), lastKey, ym, wts), eM = P.expectMonth(pM, soFar(comm), lastKey, ym, wts);
@@ -2099,7 +2101,7 @@ window.FF = window.FF || {};
       const days = suggestDays(), s = pr.stock || {};
       pr.smart = { rate: pT.rate, rate7: pT.rate7, rate28: pT.rate28, core: pC.rate, comm: pM.rate, classes, expClasses, expected, low, high, expCore: eC.expected, expComm: eM.expected,
         start: pT.start, since: pT.since, basis: pT.basis, lastKey, daysLeft: eT.daysLeft, soFar: eT.soFar, days };
-      const mk = (rate, cur, last, stock) => { const required = Math.max(0, Math.ceil(rate * days)); return { days, elapsed: pT.span || 0, cur: num(cur), last: num(last), stock: num(stock), rate, required, net: Math.max(0, Math.ceil(rate * days - num(stock))), gross: required, cover: rate > 0 ? num(stock) / rate : null, growth: num(last) > 0 ? ((num(cur) - num(last)) / num(last)) * 100 : null, basis: pT.basis }; };
+      const mk = (rate, cur, last, stock) => { const required = Math.max(0, Math.ceil(rate * days)); return { days, elapsed: monthDays, span: pT.span || 0, cur: num(cur), last: num(last), stock: num(stock), rate, required, net: Math.max(0, Math.ceil(rate * days - num(stock))), gross: required, cover: rate > 0 ? num(stock) / rate : null, growth: num(last) > 0 ? ((num(cur) - num(last)) / num(last)) * 100 : null, basis: pT.basis }; };
       pr.calc = { vc4: mk(pC.rate, t.curVc4, t.lastVc4, s.vc4), comm: mk(pM.rate, t.curComm, t.lastComm, s.comm), total: mk(pT.rate, t.curTotal, t.lastTotal, s.total) };
       if (pr.dispatch && !pr.tagRequired && !pr.direct) {
         Object.assign(pr.dispatch, { avgVc4: pC.rate, avgComm: pM.rate, cover: pC.rate > 0 ? num(s.vc4) / pC.rate : null,
@@ -2773,7 +2775,7 @@ window.FF = window.FF || {};
       ['Stock VC4', s.vc4], ['Stock Commercial', s.comm], ['Stock total', s.total], ['TL stock total', ts.has ? ts.total : ''],
       ...(ts.own && ts.agents ? [['TL own stock (TL with)', ts.own.total], ['TL agents stock (agents with)', ts.agents.total], ['Stock formula', 'own + agents = TL total (no double count)']] : []),
       ['Stock hisaab (source)', (/tl$/.test(pr.kind) && pr.stockSplit ? `${pr.stockSplit.ownFrom || 'none'}${pr.stockSplit.rollupOwnRow ? ' · report TL row = team rollup (alag se nahi joda)' : ''}` : '')],
-      ['Run-rate basis', `issued ÷ ${(pr.calc && pr.calc.total.elapsed) || ''} din (${U.basisText(pr.ch, b)})`], ['Avg VC4/day', d.avgVc4], ['Suggested VC4' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugVc4], ['Suggested VC4 · without stock (gross)', d.sugVc4Gross || 0], ['Suggested Commercial' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugComm], ['Suggested Commercial · without stock (gross)', d.sugCommGross || 0],
+      ['Run-rate basis', (pr.calc && pr.calc.total.span) ? pr.calc.total.basis : `issued ÷ ${(pr.calc && pr.calc.total.elapsed) || ''} days (${U.basisText(pr.ch, b)})`], ['Avg VC4/day', d.avgVc4], ['Suggested VC4' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugVc4], ['Suggested VC4 · without stock (gross)', d.sugVc4Gross || 0], ['Suggested Commercial' + (pr.tagRequired ? ' (tags)' : '') + ' · stock ke baad (net)', d.sugComm], ['Suggested Commercial · without stock (gross)', d.sugCommGross || 0],
       ['Total run-rate/day', pr.calc ? pr.calc.total.rate : ''], ['Total required (× days)', pr.calc ? pr.calc.total.required : ''], ['Total dispatch WITH stock', pr.calc ? pr.calc.total.net : ''], ['Total dispatch W/O stock', pr.calc ? pr.calc.total.gross : ''], ['Total cover (days)', pr.calc && pr.calc.total.cover != null ? pr.calc.total.cover : ''], ['Issued this month', t.curTotal], ['Issued last month', t.lastTotal], ['', ''], ['Class', `${(pr.months || {}).last || 'Last'} | ${(pr.months || {}).cur || 'This'} | Stock`]];
     (pr.classes || []).forEach((r) => rows.push([r.cls, r.last, r.cur, r.stock]));
     rows.push(['GRAND TOTAL', g.total.last || t.lastTotal || 0, g.total.cur || t.curTotal || 0, g.total.stock || s.total || 0]);
@@ -2799,7 +2801,7 @@ window.FF = window.FF || {};
     if (pr.growthNum !== null && pr.growthNum !== undefined) lines.push(`📈 Growth: ${pr.growthNum >= 0 ? '+' : ''}${pr.growthNum.toFixed(1)}%${b.shortLabel ? ` (till ${b.shortLabel})` : ''} · expected month-end ${U.fmt(p.total)}`);
     lines.push(`${pr.tagRequired ? 'Tags needed' : 'Suggested dispatch'} (${d.days} din): VC4 ${U.fmt(d.sugVc4)} · Comm ${U.fmt(d.sugComm)} — stock ke baad`);
     lines.push(`Without subtracting stock: VC4 ${U.fmt(d.sugVc4Gross || 0)} · Comm ${U.fmt(d.sugCommGross || 0)}`);
-    if (pr.calc) lines.push(`Run-rate ${U.fmt(pr.calc.total.rate, true)}/day (÷ ${pr.calc.total.elapsed} din) · All tags: with stock ${U.fmt(pr.calc.total.net)} · w/o stock ${U.fmt(pr.calc.total.gross)}${pr.calc.total.cover != null ? ` · cover ${U.fmt(pr.calc.total.cover, true)} din` : ''}`);
+    if (pr.calc) lines.push(`Run-rate ${U.fmt(pr.calc.total.rate, true)}/day (${pr.calc.total.span ? pr.calc.total.basis : `÷ ${pr.calc.total.elapsed} days`}) · All tags: with stock ${U.fmt(pr.calc.total.net)} · w/o stock ${U.fmt(pr.calc.total.gross)}${pr.calc.total.cover != null ? ` · cover ${U.fmt(pr.calc.total.cover, true)} din` : ''}`);
     lines.push(`Issued: this month ${U.fmt(t.curTotal)}${b.shortLabel ? ` (till ${b.shortLabel})` : ''} · last month ${U.fmt(t.lastTotal)}`);
     (pr.classes || []).slice(0, 12).forEach((r) => lines.push(`• ${r.cls}: ${U.fmt(r.last)} → ${U.fmt(r.cur)} (stock ${U.fmt(r.stock)})`));
     lines.push(`*Total Class-wise: Last ${U.fmt(g.total.last || t.lastTotal)} → MTD ${U.fmt(g.total.cur || t.curTotal)} (Stock ${U.fmt(g.total.stock || s.total)})*`);

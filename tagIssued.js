@@ -343,7 +343,7 @@ FF.pages = FF.pages || {};
     const shareDonut = C.donut({ size: 150, title: U.fmtShort(totalAll), subtitle: 'Total tags', items: [
       { label: 'First Forward', value: ff.total, color: FF_COLOR }, { label: 'GV Partner', value: gv.total, color: GV_COLOR }] });
     const mixDonut = C.donut({ size: 150, title: U.fmtShort(totalAll), subtitle: 'Class mix', items: [
-      { label: 'VC4', value: ff.vc4 + gv.vc4, color: '#2563eb' }, { label: 'VC20', value: ff.vc20 + gv.vc20, color: '#fb923c' }, { label: 'VC5+', value: ff.vc5p + gv.vc5p, color: '#c2410c' }] });
+      { label: 'VC4', value: ff.vc4 + gv.vc4, color: '#3c37a6' }, { label: 'VC20', value: ff.vc20 + gv.vc20, color: '#fdba74' }, { label: 'VC5+', value: ff.vc5p + gv.vc5p, color: '#ea580c' }] });
     const [tf, tt] = trendWindow(m);
     const labels = [], ffV = [], gvV = [], totV = [], tipLabels = [];
     for (let k = tf; k <= tt; k = shiftKey(k, 1)) {
@@ -641,7 +641,7 @@ FF.pages = FF.pages || {};
     view = view.slice(0, 15);
     DRV.lastRows = view;
     const tot = { prev: sum(list, 'prev'), cur: sum(list, 'cur') };
-    const stBadge = (o) => { const s = drvStatus(o); return `<span class="badge ${s === 'up' || s === 'new' ? 'green' : s === 'down' ? 'red' : 'gray'}">${s === 'up' ? '▲ Up' : s === 'new' ? '★ New' : s === 'down' ? '▼ Down' : '• Same'}</span>`; };
+    const stBadge = (o) => { const s = drvStatus(o); return `<span class="badge ${s === 'up' || s === 'new' ? 'green' : s === 'down' ? 'red' : 'gray'}">${s === 'up' ? '▲ Up' : s === 'new' ? (DRV.level === 'agents' && cameBack(o) ? '↩ Came back' : '★ New') : s === 'down' ? '▼ Down' : '• Same'}</span>`; };
     const trs = view.map((o, i) => `<tr class="${o.direct && DRV.level === 'tls' ? '' : 'clickable'}" data-drv-open="${esc(o.name)}" data-drv-ch="${o.ch}" ${o.direct && DRV.level === 'tls' ? 'data-nolink="1"' : ''}>
       <td>${i + 1}</td><td><b>${esc(o.name)}</b>${o.id ? ` <small class="mono dim">${esc(o.id)}</small>` : ''}${DRV.level === 'tls' && !o.direct ? ` <small class="dim">${U.fmt(o.agents)} agents</small>` : ''}</td>
       <td><span class="badge ${o.ch === 'gv' ? 'teal' : 'indigo'}">${o.ch === 'gv' ? 'GV' : 'FF'}</span></td>
@@ -698,7 +698,9 @@ FF.pages = FF.pages || {};
   const nname = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase();
   const perfPct = (cur, prev) => (prev ? r1(((cur - prev) / prev) * 100) : null);
   /** Plain-words performance next to the % (vs the previous period of the same length). */
-  const perfStatus = (cur, prev) => (!prev && !cur ? '—' : !prev ? '★ New' : !cur ? '✖ No issuance now' : cur > prev ? '▲ Up' : cur < prev ? '▼ Down' : '= Same');
+  /** who = { ch, id, name } of an agent: with tags before the earlier period he came back, he is not new (v3.125.1128). */
+  const cameBack = (who, ym) => !!(who && FF.life && FF.life.isOld(who.ch, { id: who.id, name: who.name }, ym || U.prevMonthKey(U.reportYm())) === true);
+  const perfStatus = (cur, prev, who, ym) => (!prev && !cur ? '—' : !prev ? (cameBack(who, ym) ? '↩ Came back' : '★ New') : !cur ? '✖ No issuance now' : cur > prev ? '▲ Up' : cur < prev ? '▼ Down' : '= Same');
   const perfCell = (cur, prev) => { const p = perfPct(cur, prev); return p === null ? '' : p; };
 
   /**
@@ -823,7 +825,7 @@ FF.pages = FF.pages || {};
     }
     const list = [...out.values()];
     const grandTotal = list.reduce((a, o) => a + o.total, 0);
-    for (const o of list) { o.change = o.total - o.prev; o.perf = perfPct(o.total, o.prev); o.status = perfStatus(o.total, o.prev); o.share = grandTotal ? r1((o.total / grandTotal) * 100) : 0; }
+    for (const o of list) { o.change = o.total - o.prev; o.perf = perfPct(o.total, o.prev); o.status = perfStatus(o.total, o.prev, o, String((per[o.ch].prev || per[o.ch].cur)[0]).slice(0, 7)); o.share = grandTotal ? r1((o.total / grandTotal) * 100) : 0; }
     list.sort((a, b) => b.total - a.total || b.prev - a.prev || String(a.name).localeCompare(String(b.name)));
     const chTot = { ff: 0, gv: 0 }; list.forEach((o) => { chTot[o.ch] += o.total; });
     // prev period ka data load hi nahi hua (sabse purani row prev ke shuru se baad ki) → n/a
@@ -969,7 +971,7 @@ FF.pages = FF.pages || {};
         ['Source alignment', 'GV agent/TL detail comes from GV Master. A per-date/class source-reconciliation row equals GV EIR daily count minus GV Master count, so the GV report total matches the EIR KPI. This adjustment is unassigned and is not attributed to any agent. Today’s GV live replacement is included.'],
         ['Avg / month', `Average of ${avgBase.length} ${full.length ? 'full ' : ''}month(s): ${avgBase.map(monLabel).join(', ')}`],
         [cmpH, `${monLabel(A)} total vs ${monLabel(B)} total (latest ${full.length >= 2 ? 'full ' : ''}month vs the month before) · (${monLabel(A)} − ${monLabel(B)}) ÷ ${monLabel(B)} × 100`],
-        ['Performance', '▲ Up · ▼ Down · = Same · ★ New (nothing in the earlier month) · ✖ No issuance now'],
+        ['Performance', '▲ Up · ▼ Down · = Same · ★ New (first tags ever) · ↩ Came back (an old agent, nothing in the earlier month) · ✖ No issuance now'],
         ['Month columns', 'Every month in the range: VC4 / VC20 / VC5+ / Total (green = month total)'],
         ['Month-wise summary', 'Growth % is vs the previous month; a partial month (range cut) is not compared'],
         ['Share %', 'Share of the report grand total'], ['Sorted', 'Highest to lowest total'],
@@ -1003,7 +1005,7 @@ FF.pages = FF.pages || {};
         ['Report total − KPI total', rep.grandTotal - (which === 'ff' ? m.ff.total : which === 'gv' ? m.gv.total : m.ff.total + m.gv.total)],
         ['Source alignment', 'GV agent/TL detail comes from GV Master. A per-date/class source-reconciliation row equals GV EIR daily count minus GV Master count, so the GV report total matches the EIR KPI. This adjustment is unassigned and is not attributed to any agent. Today’s GV live replacement is included.'],
         ['Performance %', '(Total − Prev total) ÷ Prev total × 100, previous period of the same length'],
-        ['Performance', '▲ Up · ▼ Down · = Same · ★ New (nothing in previous period) · ✖ No issuance now'],
+        ['Performance', '▲ Up · ▼ Down · = Same · ★ New (first tags ever) · ↩ Came back (an old agent, nothing in the previous period) · ✖ No issuance now'],
         ['Share %', 'Share of the report grand total'], ['Sorted', 'Highest to lowest total'],
         ['Sources', 'FF: EIR daily rows (same as KPI); TL + mobile enriched from FF REPORT. GV: GV Master agent/TL detail + visible per-date/class reconciliation to GV EIR KPI; mobile from GV REPORT.'],
         ['Generated', new Date().toLocaleString('en-IN')]] }

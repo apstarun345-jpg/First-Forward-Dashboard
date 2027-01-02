@@ -74,7 +74,8 @@ window.FF = window.FF || {};
         { id: 'flat', ic: '➡️', l: 'Flat', c: '#64748b', hint: 'growth exactly 0%', t: (r) => r.g === 0 && hasData(r) },
         { id: 'deGrow', ic: '📉', l: 'De-growth', c: '#ea580c', hint: 'growth below 0%', t: (r) => r.g !== null && r.g < 0 },
         { id: 'hiDe', ic: '🔻', l: 'High de-growth', c: '#dc2626', hint: `growth ≤ −${hg}%`, t: (r) => r.g !== null && r.g <= -hg },
-        { id: 'new', ic: '🆕', l: 'New this month', c: '#0ea5e9', hint: 'no last month, issued this month', t: (r) => r.last <= 0 && r.cur > 0 }
+        { id: 'new', ic: '🆕', l: 'New this month', c: '#0ea5e9', hint: 'first tag ever this month', t: (r) => r.last <= 0 && r.cur > 0 && !(r.life && (r.life.k === 'back' || r.life.k === 'on')) },
+        { id: 'back', ic: '🔄', l: 'Came back', c: '#0f766e', hint: 'an old agent, nothing last month, selling again', t: (r) => !!(r.life && r.life.k === 'back') }
       ] },
       { grp: 'Activity', items: [
         { id: 'active', ic: '🟢', l: 'Active today', c: '#16a34a', t: (r) => r.inact === 0 && r.cur > 0 },
@@ -83,7 +84,9 @@ window.FF = window.FF || {};
         { id: 'in15', ic: '🛑', l: 'Inactive 15+ days', c: '#dc2626', t: (r) => r.inact >= 15 },
         { id: 'noMonth', ic: '😴', l: 'No issuance this month', c: '#b91c1c', hint: 'MTD = 0', t: (r) => r.cur <= 0 },
         { id: 'quiet', ic: '😶', l: 'Went quiet', c: '#0f766e', hint: 'issued last month, nothing this month', t: (r) => r.last > 0 && r.cur <= 0 },
-        { id: 'in2m', ic: '💤', l: 'Inactive 2 months', c: '#475569', hint: 'no issuance last month and this month', t: (r) => r.last <= 0 && r.cur <= 0 }
+        { id: 'in2m', ic: '💤', l: 'Inactive 2+ months', c: '#475569', hint: 'no issuance last month and this month', t: (r) => r.last <= 0 && r.cur <= 0 && !(r.life && r.life.k === 'never') },
+        { id: 'in3m', ic: '💤', l: 'Inactive 3+ months', c: '#334155', hint: 'sold before, nothing for 3 months or more', t: (r) => !!(r.life && r.life.k === 'idle' && r.life.n >= 3) },
+        { id: 'never', ic: '⚪', l: 'No tag yet', c: '#64748b', hint: 'no issuance in any saved month', t: (r) => r.cur <= 0 && r.last <= 0 && !!(r.life && r.life.k === 'never') }
       ] },
       { grp: 'Priority & stock', items: [
         { id: 'pHigh', ic: '🔺', l: 'High priority', c: '#dc2626', t: (r) => r.pri === 'High' },
@@ -105,13 +108,14 @@ window.FF = window.FF || {};
 
   const priPill = (p) => (p === 'High' ? '<span class="pw-pill red">High</span>' : p === 'Medium' ? '<span class="pw-pill amber">Medium</span>' : p === 'Low' ? '<span class="pw-pill green">Low</span>' : '<span class="dim">—</span>');
   const statusPill = (r) => {
+    if (r.cur <= 0 && r.life && r.life.k !== 'on') return `<span class="pw-pill ${r.life.n === 1 ? 'red' : 'grey'}" title="${esc(r.life.text)}">${esc(r.life.n === 1 && r.life.days != null ? `${r.life.days}d inactive` : r.life.short)}</span>`;
     if (r.cur <= 0 && r.last <= 0) return '<span class="pw-pill grey">No issuance · 2 mo</span>';
     if (r.cur <= 0) return '<span class="pw-pill red">Inactive in month</span>';
     if (r.inact === 0) return '<span class="pw-pill green">Active</span>';
     if (r.inact >= 99) return '<span class="pw-pill red">Inactive in month</span>';
     return `<span class="pw-pill ${r.inact >= 7 ? 'red' : 'amber'}">${r.inact}d inactive</span>`;
   };
-  const growthHtml = (r) => (r.g === null ? (r.last <= 0 && r.cur > 0 ? '<span class="pw-pill blue">New</span>' : '<span class="dim">—</span>') : U.deltaHtml(r.g, { decimals: 0 }));
+  const growthHtml = (r) => (r.g === null ? (r.last <= 0 && r.cur > 0 ? (r.life && r.life.k === 'back' ? `<span class="pw-pill green" title="${esc(r.life.text)}">Came back</span>` : '<span class="pw-pill blue">New</span>') : '<span class="dim">—</span>') : U.deltaHtml(r.g, { decimals: 0 }));
 
   /** Raw rows → normalised watchlist rows (priority from stock cover, inactive days, growth…). Shared with Agent Targets. */
   function prepRows(ch, rawRows, daysOpt) {
@@ -123,12 +127,13 @@ window.FF = window.FF || {};
       if (rate > 0) { const c = stock / rate; return c < (th.coverRed || 7) ? 'High' : c < (th.coverOrange || 15) ? 'Medium' : 'Low'; }
       return stock > 0 ? 'Low' : (fallback || '');
     };
-    return (rawRows || []).map((r) => ({
+    const lifeOf = (r) => r.life || (FF.life ? FF.life.status(ch, { id: r.id, name: r.n }, { cur: r.cur, last: r.last, lastKey: r.lastKey }) : null);
+    return (rawRows || []).map((r0) => ({ ...r0, life: lifeOf(r0) })).map((r) => ({
       ...r,
       pri: coverPri(Number(r.cur) || 0, Number(r.stock) || 0, r.pri),
       last: Number(r.last) || 0, cur: Number(r.cur) || 0, stock: Number(r.stock) || 0, recent: Number(r.recent) || 0,
       g: r.g === null || r.g === undefined || Number.isNaN(Number(r.g)) ? null : Number(r.g),
-      inact: r.inact === null || r.inact === undefined ? (Number(r.cur) > 0 ? 0 : 99) : Number(r.inact),
+      inact: r.inact === null || r.inact === undefined ? (Number(r.cur) > 0 ? 0 : r.life && r.life.days != null ? r.life.days : r.life && r.life.k === 'idle' ? r.life.n * 30 : 99) : Number(r.inact) >= 99 && r.life && r.life.days != null ? r.life.days : Number(r.inact),
       run: Number(r.run) || 0, _k: norm(`${r.n} ${r.id} ${r.tl}`)
     }));
   }

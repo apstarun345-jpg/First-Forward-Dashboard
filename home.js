@@ -977,6 +977,24 @@ FF.pages = FF.pages || {};
   const clsNum = (c) => { const m = String(c || '').match(/\d+/); return m ? Number(m[0]) : 999; };
   const clsName = (c) => { const t = String(c || '').trim().toUpperCase().replace(/\s+/g, ''); return t || '—'; };
   function clsTotals(rows) { const m = new Map(); (rows || []).forEach((r) => { const k = clsName(r.cls); m.set(k, (m.get(k) || 0) + (Number(r.n) || 0)); }); return [...m.entries()].filter(([k, n]) => n > 0 && !/VEHICLE|^CLASS$/.test(k)).sort((a, b) => clsNum(a[0]) - clsNum(b[0]) || a[0].localeCompare(b[0])); }
+  // v3.125.1131 — Stock in field card: number on the left, who holds it on the right (same card height)
+  const stockKpi = (cls, src, title, value, foot, spec) => `<div class="kpi ${cls} hm-sp-card" data-kpi="${esc(spec)}" data-kpi-title="${esc(title)}" role="button" tabindex="0"><div class="kpi-top"><span class="kpi-title">${esc(title)}</span><span class="kpi-icon">📦</span></div><div class="hm-sp-row"><div class="hm-sp-main"><div class="kpi-value">${value}</div><div class="kpi-foot">${foot}</div></div><div class="hm-sp" data-hm-split="${src}"><span class="dim small">Agent split loading…</span></div></div></div>`;
+  function splitTable(src, s) {
+    const rows = src === 'ff'
+      ? [['ag', 'Agents', s.agents], ['gva', 'GV agents', s.gvAgents], ['off', 'Office', s.office]]
+      : [['ag', 'Agents', s.agents], ['off', 'Office', s.office]];
+    const tip = src === 'ff' ? 'Office = not assigned, after taking out the tags that GV agents hold' : 'Office = Tag Assignment rows marked Not Assigned';
+    return `<table class="hm-sp-tbl" title="${esc(tip)}"><thead><tr><th></th><th>Total</th><th>VC4/20</th><th>VC5+</th></tr></thead><tbody>${rows.map(([k, l, o]) => `<tr class="${k}"><td><i></i>${esc(l)}</td><td><b>${U.fmt(o.total)}</b></td><td>${U.fmt(o.vc4)}</td><td>${U.fmt(o.vc5p)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  async function mountSplit(host) {
+    const boxes = host ? host.querySelectorAll('[data-hm-split]') : [];
+    if (!boxes.length || !FF.auth || typeof FF.auth.api !== 'function') return;
+    try {
+      const data = await fetchStockMapReady(false);
+      const sp = data && data.split;
+      boxes.forEach((b) => { const s = sp && sp[b.dataset.hmSplit]; if (b.isConnected) b.innerHTML = s ? splitTable(b.dataset.hmSplit, s) : '<span class="dim small">Agent split not available</span>'; });
+    } catch { boxes.forEach((b) => { if (b.isConnected) b.innerHTML = '<span class="dim small">Agent split not ready — refresh</span>'; }); }
+  }
   function stockHtml(ffStock, gvStock, sf) {
     const ff = ffStock || { total: 0, vc4: 0, comm: 0, rows: [] };
     const gv = gvStock || { total: 0, vc4: 0, comm: 0, rows: [] };
@@ -999,8 +1017,8 @@ FF.pages = FF.pages || {};
       return `<div class="hm-toplist">${list.map((r, i) => `<div class="hm-toprow"><span class="rank${i < 3 ? ' medal m' + (i + 1) : ''}">${i < 3 ? '🥇🥈🥉'.slice(i * 2, i * 2 + 2) : i + 1}</span><b>${esc(r.name)}</b><span class="tag ${cls}">${cls === 'gv' ? 'GV' : 'FF'}</span><strong>${U.fmt(r.n)}</strong></div>`).join('')}</div>`;
     };
     return `<div class="hs-badge-row"><span id="hm-stock-badge" class="hs-badge" hidden></span></div><div class="kpi-grid mini hm-stock-grid">
-        ${kpi('g1', 'First Forward · Stock in field', '📦', U.fmt(ff.total), `VC4 <b>${U.fmt(ff.vc4)}</b> · Comm <b>${U.fmt(ff.comm)}</b> · cover <b>${esc(cover(ff.total, ffRate))}</b> din`, 'src=ff&scope=stock')}
-        ${kpi('g2', 'GV Partner · Stock in field', '📦', U.fmt(gv.total), `VC4 <b>${U.fmt(gv.vc4)}</b> · Comm <b>${U.fmt(gv.comm)}</b> · cover <b>${esc(cover(gv.total, gvRate))}</b> din`, 'src=gv&scope=stock')}
+        ${stockKpi('g1', 'ff', 'First Forward · Stock in field', U.fmt(ff.total), `VC4 <b>${U.fmt(ff.vc4)}</b> · Comm <b>${U.fmt(ff.comm)}</b> · cover <b>${esc(cover(ff.total, ffRate))}</b> din`, 'src=ff&scope=stock')}
+        ${stockKpi('g2', 'gv', 'GV Partner · Stock in field', U.fmt(gv.total), `VC4 <b>${U.fmt(gv.vc4)}</b> · Comm <b>${U.fmt(gv.comm)}</b> · cover <b>${esc(cover(gv.total, gvRate))}</b> din`, 'src=gv&scope=stock')}
         <div class="kpi g3 hm-gvonly" id="hm-gvonly"><div class="hm-gvonly-open" role="button" tabindex="0" aria-label="GV tags not in FF stock: open tag list"><div class="kpi-top"><span class="kpi-title">GV tags · not in FF stock</span><span class="kpi-icon">🔎</span></div><div class="kpi-value">…</div><div class="kpi-foot">loading…</div></div><div class="hm-gvonly-actions" hidden><button type="button" data-gvo-list>📋 Tag list</button><button type="button" data-gvo-summary>Class-wise</button>${FF.auth.can('export') ? '<a href="/api/stock-map/csv?bucket=gvonly" download>⬇ CSV</a>' : ''}</div></div>
         <div class="kpi hm-gvonly hm-offdisp" id="hm-offdisp"><div class="hm-gvonly-open" role="button" tabindex="0" aria-label="Dispatched barcodes still in office stock: open list"><div class="kpi-top"><span class="kpi-title">Dispatched · still in office stock</span><span class="kpi-icon">🚚</span></div><div class="kpi-value">…</div><div class="kpi-foot">StockDataa × dispatch sheets…</div></div><div class="hm-gvonly-actions" hidden><button type="button" data-od-list>📋 Barcode list</button>${FF.auth.can('export') ? '<a href="/api/office-dispatched?csv=1" download>⬇ CSV</a>' : ''}</div></div>
       </div>
@@ -1418,7 +1436,7 @@ FF.pages = FF.pages || {};
     const sub = bucket === 'gvonly' ? 'GV Tag Assignment (in-stock) tags whose barcode is not in FF StockDataa' : 'StockDataa tags · FF / GV mapping';
     const body = FF.app.openDrawer({ kicker: '🗺️ Stock mapping', title, sub, body: U.spinner('Loading tags…'), wide: true });
     const host = body && body.querySelector ? body : U.$('#drawer-body');
-    const state = { q: '', rows: [], total: 0 };
+    const state = { q: '', rows: [], total: 0, shown: 300 };   // v3.125.1135 — 10,000 rows ek saath DOM me = hang; 300 dikhao, baaki Show more
     const fetchPage = async (offset, limit, all) => {
       for (let i = 0; i < 40; i++) {
         const d = await FF.auth.api(`/api/stock-map/tags?${qs(`&offset=${offset}&limit=${limit}${all ? '&all=1' : ''}${state.q ? `&q=${encodeURIComponent(state.q)}` : ''}`)}`);
@@ -1430,13 +1448,13 @@ FF.pages = FF.pages || {};
     const paint = () => {
       const canExp = FF.auth.can('export');
       host.innerHTML = `<div class="btn-row smap-dr-bar"><input class="input" id="smap-q" placeholder="Search tag / barcode / agent / TL…" value="${esc(state.q)}">${canExp ? `<button class="btn small primary" id="smap-xlsx">⬇ Excel (all)</button><a class="btn small" id="smap-csv" href="/api/stock-map/csv?${qs(state.q ? `&q=${encodeURIComponent(state.q)}` : '')}" download>⬇ CSV</a>` : ''}<a class="btn small" href="#/stock">📦 Stock page</a><span class="dim small">${U.fmt(state.total)} tags · pehle ${U.fmt(state.rows.length)} dikh rahe</span></div>
-        <div class="table-wrap kd-scroll tall"><table class="tbl compact"><thead><tr><th>#</th><th>Tag ID</th><th>Barcode</th><th>Class</th><th>Bucket</th><th>FF agent</th><th>FF TL</th><th>GV agent</th><th>GV TL</th><th class="num">Age</th>${bucket === 'gvonly' ? '<th>Remark</th>' : ''}</tr></thead><tbody>${state.rows.map((r, i) => `<tr><td class="dim">${i + 1}</td><td class="mono">${esc(r.tagId)}</td><td class="mono">${esc(r.barcode)}</td><td>${esc(r.cls)}</td><td>${esc(r.bucket)}</td><td>${esc(r.ffAgent)}${r.ffAgentId ? ` <small class="dim">${esc(r.ffAgentId)}</small>` : ''}</td><td>${esc(r.ffTl)}</td><td>${esc(r.gvAgent)}${r.gvAgentId ? ` <small class="dim">${esc(r.gvAgentId)}</small>` : ''}</td><td>${esc(r.gvTl)}</td><td class="num">${r.age === '' ? '—' : esc(r.age)}</td>${bucket === 'gvonly' ? `<td><span class="badge ${r.remark === 'Not In FF Stock' ? 'red' : 'amber'}">${esc(r.remark || '')}</span></td>` : ''}</tr>`).join('') || `<tr><td colspan="${bucket === 'gvonly' ? 11 : 10}" class="empty">No tags.</td></tr>`}</tbody></table></div>
-        ${state.rows.length < state.total ? '<div class="btn-row"><button class="btn small" id="smap-more">⬇ Show more</button></div>' : ''}`;
+        <div class="table-wrap kd-scroll tall"><table class="tbl compact smap-tbl"><thead><tr><th>#</th><th>Tag ID</th><th>Barcode</th><th>Class</th><th>Bucket</th><th>FF agent</th><th>FF TL</th><th>GV agent</th><th>GV TL</th><th class="num">Age</th>${bucket === 'gvonly' ? '<th>Remark</th>' : ''}</tr></thead><tbody>${state.rows.slice(0, state.shown).map((r, i) => `<tr><td class="dim">${i + 1}</td><td class="mono">${esc(r.tagId)}</td><td class="mono">${esc(r.barcode)}</td><td>${esc(r.cls)}</td><td>${esc(r.bucket)}</td><td>${esc(r.ffAgent)}${r.ffAgentId ? ` <small class="dim">${esc(r.ffAgentId)}</small>` : ''}</td><td>${esc(r.ffTl)}</td><td>${esc(r.gvAgent)}${r.gvAgentId ? ` <small class="dim">${esc(r.gvAgentId)}</small>` : ''}</td><td>${esc(r.gvTl)}</td><td class="num">${r.age === '' ? '—' : esc(r.age)}</td>${bucket === 'gvonly' ? `<td><span class="badge ${r.remark === 'Not In FF Stock' ? 'red' : 'amber'}">${esc(r.remark || '')}</span></td>` : ''}</tr>`).join('') || `<tr><td colspan="${bucket === 'gvonly' ? 11 : 10}" class="empty">No tags.</td></tr>`}</tbody></table></div>
+        ${state.shown < state.rows.length || state.rows.length < state.total ? `<div class="btn-row"><button class="btn small" id="smap-more">⬇ Show more</button><span class="dim small">${U.fmt(Math.min(state.shown, state.rows.length))} of ${U.fmt(state.total)} shown</span></div>` : ''}`;
       const q = host.querySelector('#smap-q');
       let tm = null;
       if (q) q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { state.q = q.value.trim(); load(); }, 350); });
       const more = host.querySelector('#smap-more');
-      if (more) more.addEventListener('click', async () => { more.disabled = true; try { const d = await fetchPage(state.rows.length, 300); state.rows = state.rows.concat(d.rows || []); state.total = d.total; paint(); } catch (e) { U.toast(e.message || 'Did not load', 'err'); more.disabled = false; } });
+      if (more) more.addEventListener('click', async () => { more.disabled = true; if (state.shown < state.rows.length) { state.shown += 500; paint(); return; } try { const d = await fetchPage(state.rows.length, 300); state.rows = state.rows.concat(d.rows || []); state.shown = state.rows.length; state.total = d.total; paint(); } catch (e) { U.toast(e.message || 'Did not load', 'err'); more.disabled = false; } });
       const x = host.querySelector('#smap-xlsx');
       if (x) x.addEventListener('click', async () => {
         x.disabled = true; const old = x.textContent; x.textContent = 'Building Excel…';
@@ -1449,7 +1467,7 @@ FF.pages = FF.pages || {};
       });
     };
     const load = async () => {
-      try { const d = await fetchPage(0, 300, bucket === 'gvonly'); state.rows = bucket === 'gvonly' ? (d.rows || []).slice(0, 10000) : (d.rows || []); state.total = d.total || 0; paint(); const q = host.querySelector('#smap-q'); if (q && state.q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+      try { const d = await fetchPage(0, 300, bucket === 'gvonly'); state.rows = bucket === 'gvonly' ? (d.rows || []).slice(0, 10000) : (d.rows || []); state.total = d.total || 0; state.shown = 300; paint(); const q = host.querySelector('#smap-q'); if (q && state.q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
       catch (e) { host.innerHTML = U.errorBox ? U.errorBox(e) : esc(e.message); }
     };
     load();
@@ -2398,7 +2416,7 @@ FF.pages = FF.pages || {};
     }
     // 📊 v3.125.958 — GV today hour-wise graph: bars stacked by class (VC4 / VC20 / VC5+), count on top, yesterday line,
     //    expected rest-of-day (dashed) + Today expected total, range and class split from the last 7 days' hourly pattern.
-    const HG_C = { vc4: '#2563eb', vc20: '#fdba74', vc5: '#c2410c' };
+    const HG_C = { vc4: '#3c37a6', vc20: '#fdba74', vc5: '#ea580c' };
     const hgH12 = (h) => (h % 12 === 0 ? 12 : h % 12);
     const hgLab = (h) => `${hgH12(h)}-${hgH12(h + 1)}${(h + 1) % 24 < 12 ? 'am' : 'pm'}`;
     function hgData(t, grp, tk, yk) {
@@ -2971,7 +2989,7 @@ FF.pages = FF.pages || {};
         }
         stageT('paintSummary', () => { try { paintSummary(); } catch { /* optional */ } });
         await brk(); if (!root.isConnected) return;
-        stageT('mountGvOnly+OffDisp', () => { mountGvOnly(stockMount); mountOffDisp(stockMount); });
+        stageT('mountGvOnly+OffDisp', () => { mountGvOnly(stockMount); mountOffDisp(stockMount); mountSplit(stockMount); });
         await brk(); if (!root.isConnected) return;
         stageT('paintPulse2', () => paintPulse({ total: ffStock.total + gvStock.total }));
         homeReveal();
