@@ -207,3 +207,22 @@ html.mobile-ui .hs-t2 .hs-vs,html.mobile-ui .hs-t2 .ms-top{font-size:12.5px!impo
 html.mobile-ui .hs-t2 .hg-head{gap:6px}
 html.mobile-ui .hs-t2 .hg-plot{height:96px}
 @media (max-width:640px){.hs-t2 .hs-t2-b{gap:10px}.hs-t2 .hs-today-r{padding-top:8px}.hs-split.hs-split5 b{font-size:14px}.hs-split.hs-split5>div{padding:4px 2px;font-size:10.5px}}
+
+/* v3.125.1131 — Home · Stock in field: agent / office split beside the number (card height unchanged) */
+html body .kpi-grid .kpi.hm-sp-card { display: flex; flex-direction: column; }
+.hm-sp-row { display: flex; align-items: center; gap: 14px; flex: 1; min-height: 0; }
+.hm-sp-main { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-width: 130px; }
+.hm-sp-main .kpi-value { margin: 0 !important; }
+.hm-sp { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.hm-sp-tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; line-height: 1.2; color: #334155; }
+.hm-sp-tbl th { font-size: 10.5px; font-weight: 700; color: #64748b; text-align: right; padding: 0 5px 3px; white-space: nowrap; }
+.hm-sp-tbl td { text-align: right; padding: 3px 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hm-sp-tbl td:first-child { text-align: left; font-weight: 600; color: #475569; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.hm-sp-tbl td b { color: #0f172a; font-weight: 800; }
+.hm-sp-tbl tr + tr td { border-top: 1px solid rgba(100, 116, 139, .16); }
+.hm-sp-tbl td i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 0; background: #94a3b8; }
+.hm-sp-tbl tr.ag td i { background: #2563eb; }
+.hm-sp-tbl tr.gva td i { background: #c2410c; }
+.hm-sp-tbl tr.off td i { background: #94a3b8; }
+.hm-sp-tbl tr.ag td:first-child { color: #1e3a8a; font-weight: 700; }
+@media (max-width: 560px) { .hm-sp-row { flex-direction: column; align-items: stretch; gap: 6px; } .hm-sp-main { min-width: 0; } }
