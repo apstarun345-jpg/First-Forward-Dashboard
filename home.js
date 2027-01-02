@@ -981,10 +981,10 @@ FF.pages = FF.pages || {};
   const stockKpi = (cls, src, title, value, foot, spec) => `<div class="kpi ${cls} hm-sp-card" data-kpi="${esc(spec)}" data-kpi-title="${esc(title)}" role="button" tabindex="0"><div class="kpi-top"><span class="kpi-title">${esc(title)}</span><span class="kpi-icon">📦</span></div><div class="hm-sp-row"><div class="hm-sp-main"><div class="kpi-value">${value}</div><div class="kpi-foot">${foot}</div></div><div class="hm-sp" data-hm-split="${src}"><span class="dim small">Agent split loading…</span></div></div></div>`;
   function splitTable(src, s) {
     const rows = src === 'ff'
-      ? [['ag', 'Agents', s.agents], ['gva', 'GV agents', s.gvAgents], ['off', 'Office · not assigned', s.office]]
-      : [['ag', 'Agents', s.agents], ['off', 'Office · not assigned', s.office]];
-    const tip = src === 'ff' ? 'Office = StockDataa office stock after taking out the tags that GV agents hold' : 'Office = Tag Assignment rows marked Not Assigned';
-    return `<table class="hm-sp-tbl" title="${esc(tip)}"><thead><tr><th></th><th>Total</th><th>VC4/VC20</th><th>VC5+</th></tr></thead><tbody>${rows.map(([k, l, o]) => `<tr class="${k}"><td><i></i>${esc(l)}</td><td><b>${U.fmt(o.total)}</b></td><td>${U.fmt(o.vc4)}</td><td>${U.fmt(o.vc5p)}</td></tr>`).join('')}</tbody></table>`;
+      ? [['ag', 'Agents', s.agents], ['gva', 'GV agents', s.gvAgents], ['off', 'Office', s.office]]
+      : [['ag', 'Agents', s.agents], ['off', 'Office', s.office]];
+    const tip = src === 'ff' ? 'Office = not assigned, after taking out the tags that GV agents hold' : 'Office = Tag Assignment rows marked Not Assigned';
+    return `<table class="hm-sp-tbl" title="${esc(tip)}"><thead><tr><th></th><th>Total</th><th>VC4/20</th><th>VC5+</th></tr></thead><tbody>${rows.map(([k, l, o]) => `<tr class="${k}"><td><i></i>${esc(l)}</td><td><b>${U.fmt(o.total)}</b></td><td>${U.fmt(o.vc4)}</td><td>${U.fmt(o.vc5p)}</td></tr>`).join('')}</tbody></table>`;
   }
   async function mountSplit(host) {
     const boxes = host ? host.querySelectorAll('[data-hm-split]') : [];
