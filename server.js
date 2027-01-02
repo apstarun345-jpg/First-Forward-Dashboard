@@ -14057,6 +14057,28 @@ async function handleApi(req, res, url) {
     const ent = reconMemoPut(index.at, mk, body);
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', ent.buf, { 'Cache-Control': 'no-store' }, ent.memo);
   }
+  // 💾 v3.125.1133 — old reports saved on the Mac for the comparison (each a small file; kept until removed)
+  if (p === '/api/inv-recon/saved') {
+    if (!user) throw new HttpError(401, 'Login required');
+    if (user.role !== 'admin' && !(user.permissions || []).includes('invRecon')) throw new HttpError(403, 'Inventory Reconciliation access is disabled.');
+    if (!SITE_COPY) throw new HttpError(404, 'Reports are saved in the browser here.');
+    const dir = path.join(DATA_DIR, 'saved-reports'), okId = (x) => /^r[a-z0-9]{6,14}$/.test(String(x || '')), listF = path.join(dir, 'list.json');
+    let list = []; try { list = JSON.parse(await fs.readFile(listF, 'utf8')); } catch { list = []; }
+    const keep = async (l) => { await fs.mkdir(dir, { recursive: true }); await fs.writeFile(`${listF}.tmp`, JSON.stringify(l)); await fs.rename(`${listF}.tmp`, listF); };
+    if (method === 'GET') {
+      const id = url.searchParams.get('id'); if (!id) return sendJson(res, 200, { ok: true, list }, { 'Cache-Control': 'no-store' });
+      const d = okId(id) ? await gzJsonRead(path.join(dir, `${id}.json.gz`)) : null; if (!d) throw new HttpError(404, 'This saved report was not found.');
+      return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, report: d }), { 'Cache-Control': 'no-store' });
+    }
+    if (method !== 'POST') throw new HttpError(405, 'Not allowed');
+    const b = await readBody(req, 60 * 1048576);
+    if (b.remove) { if (!okId(b.remove)) throw new HttpError(400, 'Bad report'); await keep(list.filter((x) => x.id !== b.remove)); try { await fs.unlink(path.join(dir, `${b.remove}.json.gz`)); } catch { /* already gone */ } return sendJson(res, 200, { ok: true }); }
+    if (!okId(b.id) || !Array.isArray(b.rows) || !b.rows.length || b.rows.length > 400000 || !b.rows.every((r) => Array.isArray(r) && r.length === 10)) throw new HttpError(400, 'This report could not be read.');
+    if (list.length >= 30) throw new HttpError(400, '30 reports are saved already. Remove an old one first.');
+    const m = { id: b.id, asOn: /^\d{4}-\d{2}-\d{2}$/.test(b.asOn) ? b.asOn : '', ids: (Array.isArray(b.ids) ? b.ids : []).slice(0, 20).map((x) => shortText(x, 120)), chs: (Array.isArray(b.chs) ? b.chs : []).filter((x) => x === 'ff' || x === 'gv'), total: b.rows.length, savedAt: Date.now(), by: user.username };
+    await gzJsonWrite(path.join(dir, `${b.id}.json.gz`), { ...m, rows: b.rows }); await keep([...list.filter((x) => x.id !== b.id), m]);
+    return sendJson(res, 200, { ok: true });
+  }
   // 🧾 v3.125.822 — tags that left stock since an old report: look them up in the saved Issued register (no Google query, no new store)
   if (p === '/api/inv-recon/issued' && method === 'POST') {
     if (!user) throw new HttpError(401, 'Login required');

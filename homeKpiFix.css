@@ -227,7 +227,7 @@ html body .kpi-grid .kpi.hm-sp-card { display: flex; flex-direction: column; }
 .hm-sp-tbl tr.gva td i { background: #c2410c; }
 .hm-sp-tbl tr.ag td:first-child { color: #1e3a8a; font-weight: 700; }
 @media (max-width: 420px) { .hm-sp-row { flex-direction: column; align-items: stretch; gap: 4px; } .hm-sp-main { max-width: none; } }
-
-/* v3.125.1135 — Stock mapping drawer: one line per row (Bucket text was wrapping into 5 lines) */
-.smap-tbl td, .smap-tbl th { white-space: nowrap; }
-.smap-tbl td { padding-top: 6px; padding-bottom: 6px; }
+/* v3.125.1133 — names never run into each other in a narrow box */
+.hs-t2 .hs-split5{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(58px,1fr))!important;gap:6px}
+.hs-t2 .hs-split5>*{min-width:0;padding-left:4px!important;padding-right:4px!important;white-space:nowrap}
+.ms-bar .ms-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px}

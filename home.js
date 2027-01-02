@@ -1436,7 +1436,7 @@ FF.pages = FF.pages || {};
     const sub = bucket === 'gvonly' ? 'GV Tag Assignment (in-stock) tags whose barcode is not in FF StockDataa' : 'StockDataa tags · FF / GV mapping';
     const body = FF.app.openDrawer({ kicker: '🗺️ Stock mapping', title, sub, body: U.spinner('Loading tags…'), wide: true });
     const host = body && body.querySelector ? body : U.$('#drawer-body');
-    const state = { q: '', rows: [], total: 0, shown: 300 };   // v3.125.1135 — 10,000 rows ek saath DOM me = hang; 300 dikhao, baaki Show more
+    const state = { q: '', rows: [], total: 0 };
     const fetchPage = async (offset, limit, all) => {
       for (let i = 0; i < 40; i++) {
         const d = await FF.auth.api(`/api/stock-map/tags?${qs(`&offset=${offset}&limit=${limit}${all ? '&all=1' : ''}${state.q ? `&q=${encodeURIComponent(state.q)}` : ''}`)}`);
@@ -1448,13 +1448,13 @@ FF.pages = FF.pages || {};
     const paint = () => {
       const canExp = FF.auth.can('export');
       host.innerHTML = `<div class="btn-row smap-dr-bar"><input class="input" id="smap-q" placeholder="Search tag / barcode / agent / TL…" value="${esc(state.q)}">${canExp ? `<button class="btn small primary" id="smap-xlsx">⬇ Excel (all)</button><a class="btn small" id="smap-csv" href="/api/stock-map/csv?${qs(state.q ? `&q=${encodeURIComponent(state.q)}` : '')}" download>⬇ CSV</a>` : ''}<a class="btn small" href="#/stock">📦 Stock page</a><span class="dim small">${U.fmt(state.total)} tags · pehle ${U.fmt(state.rows.length)} dikh rahe</span></div>
-        <div class="table-wrap kd-scroll tall"><table class="tbl compact smap-tbl"><thead><tr><th>#</th><th>Tag ID</th><th>Barcode</th><th>Class</th><th>Bucket</th><th>FF agent</th><th>FF TL</th><th>GV agent</th><th>GV TL</th><th class="num">Age</th>${bucket === 'gvonly' ? '<th>Remark</th>' : ''}</tr></thead><tbody>${state.rows.slice(0, state.shown).map((r, i) => `<tr><td class="dim">${i + 1}</td><td class="mono">${esc(r.tagId)}</td><td class="mono">${esc(r.barcode)}</td><td>${esc(r.cls)}</td><td>${esc(r.bucket)}</td><td>${esc(r.ffAgent)}${r.ffAgentId ? ` <small class="dim">${esc(r.ffAgentId)}</small>` : ''}</td><td>${esc(r.ffTl)}</td><td>${esc(r.gvAgent)}${r.gvAgentId ? ` <small class="dim">${esc(r.gvAgentId)}</small>` : ''}</td><td>${esc(r.gvTl)}</td><td class="num">${r.age === '' ? '—' : esc(r.age)}</td>${bucket === 'gvonly' ? `<td><span class="badge ${r.remark === 'Not In FF Stock' ? 'red' : 'amber'}">${esc(r.remark || '')}</span></td>` : ''}</tr>`).join('') || `<tr><td colspan="${bucket === 'gvonly' ? 11 : 10}" class="empty">No tags.</td></tr>`}</tbody></table></div>
-        ${state.shown < state.rows.length || state.rows.length < state.total ? `<div class="btn-row"><button class="btn small" id="smap-more">⬇ Show more</button><span class="dim small">${U.fmt(Math.min(state.shown, state.rows.length))} of ${U.fmt(state.total)} shown</span></div>` : ''}`;
+        <div class="table-wrap kd-scroll tall"><table class="tbl compact"><thead><tr><th>#</th><th>Tag ID</th><th>Barcode</th><th>Class</th><th>Bucket</th><th>FF agent</th><th>FF TL</th><th>GV agent</th><th>GV TL</th><th class="num">Age</th>${bucket === 'gvonly' ? '<th>Remark</th>' : ''}</tr></thead><tbody>${state.rows.map((r, i) => `<tr><td class="dim">${i + 1}</td><td class="mono">${esc(r.tagId)}</td><td class="mono">${esc(r.barcode)}</td><td>${esc(r.cls)}</td><td>${esc(r.bucket)}</td><td>${esc(r.ffAgent)}${r.ffAgentId ? ` <small class="dim">${esc(r.ffAgentId)}</small>` : ''}</td><td>${esc(r.ffTl)}</td><td>${esc(r.gvAgent)}${r.gvAgentId ? ` <small class="dim">${esc(r.gvAgentId)}</small>` : ''}</td><td>${esc(r.gvTl)}</td><td class="num">${r.age === '' ? '—' : esc(r.age)}</td>${bucket === 'gvonly' ? `<td><span class="badge ${r.remark === 'Not In FF Stock' ? 'red' : 'amber'}">${esc(r.remark || '')}</span></td>` : ''}</tr>`).join('') || `<tr><td colspan="${bucket === 'gvonly' ? 11 : 10}" class="empty">No tags.</td></tr>`}</tbody></table></div>
+        ${state.rows.length < state.total ? '<div class="btn-row"><button class="btn small" id="smap-more">⬇ Show more</button></div>' : ''}`;
       const q = host.querySelector('#smap-q');
       let tm = null;
       if (q) q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { state.q = q.value.trim(); load(); }, 350); });
       const more = host.querySelector('#smap-more');
-      if (more) more.addEventListener('click', async () => { more.disabled = true; if (state.shown < state.rows.length) { state.shown += 500; paint(); return; } try { const d = await fetchPage(state.rows.length, 300); state.rows = state.rows.concat(d.rows || []); state.shown = state.rows.length; state.total = d.total; paint(); } catch (e) { U.toast(e.message || 'Did not load', 'err'); more.disabled = false; } });
+      if (more) more.addEventListener('click', async () => { more.disabled = true; try { const d = await fetchPage(state.rows.length, 300); state.rows = state.rows.concat(d.rows || []); state.total = d.total; paint(); } catch (e) { U.toast(e.message || 'Did not load', 'err'); more.disabled = false; } });
       const x = host.querySelector('#smap-xlsx');
       if (x) x.addEventListener('click', async () => {
         x.disabled = true; const old = x.textContent; x.textContent = 'Building Excel…';
@@ -1467,7 +1467,7 @@ FF.pages = FF.pages || {};
       });
     };
     const load = async () => {
-      try { const d = await fetchPage(0, 300, bucket === 'gvonly'); state.rows = bucket === 'gvonly' ? (d.rows || []).slice(0, 10000) : (d.rows || []); state.total = d.total || 0; state.shown = 300; paint(); const q = host.querySelector('#smap-q'); if (q && state.q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+      try { const d = await fetchPage(0, 300, bucket === 'gvonly'); state.rows = bucket === 'gvonly' ? (d.rows || []).slice(0, 10000) : (d.rows || []); state.total = d.total || 0; paint(); const q = host.querySelector('#smap-q'); if (q && state.q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
       catch (e) { host.innerHTML = U.errorBox ? U.errorBox(e) : esc(e.message); }
     };
     load();
