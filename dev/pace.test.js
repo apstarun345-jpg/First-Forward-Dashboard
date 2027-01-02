@@ -45,3 +45,7 @@ test('Sundays weigh less in the days left; the range holds the expected number',
 test('no sale yet → no pace (the old way stays)', () => {
   assert.equal(P.pace(new Map(), '2026-12-30').rate, 0);
 });
+test('a few stray old rows do not move the start of the data', () => {
+  const days = ['2026-09-02', '2026-09-14']; for (let d = '2026-09-29'; d <= '2026-10-20'; d = P.addDays(d, 1)) days.push(d);
+  assert.equal(P.dataStartOf(days), '2026-09-29'); assert.equal(P.dataStartOf([]), '');
+});
