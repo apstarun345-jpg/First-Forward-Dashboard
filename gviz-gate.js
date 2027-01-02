@@ -8,6 +8,13 @@ export function gvizLimitFor(rssMB, base = 4) {
   if (rssMB > 375) return Math.min(base, 3);
   return base;
 }
+// 🧯 22 Dec — right after a start (06:06 UTC on 22 Dec), every open page reloaded at once and ~25 page reads went to Google
+// together before the saved answers were back in memory: heap 91 → 180 MB, rss 486 MB → clean restart, and the pages got
+// 503s. For the first 5 minutes at most 2 reads go to Google at a time; the pages retry their 503s by themselves.
+export const GVIZ_BOOT_WINDOW_SEC = 300;
+export function gvizBootLimitFor(uptimeSec, windowSec = GVIZ_BOOT_WINDOW_SEC) {
+  return uptimeSec < windowSec ? 2 : Infinity;
+}
 export function gvizPriorityMayBypass(rssMB) {
   return rssMB <= 400;
 }
@@ -23,6 +30,11 @@ export function gvizIsHeavy(tq) {
   if (/\bgroup by\b/.test(q) || /\b(count|sum|max|min|avg)\(/.test(q)) return false;   // aggregates come back small
   return true;   // plain select with no limit → every matching row
 }
+// 🧯 24 Dec — a whole-tab read (no query at all) is the biggest answer Google sends (tens of MB as text, then as objects).
+// At 7:19 AM IST two of them (a gid tab and GV Master) ran together with three page reads and memory went to 500 MB →
+// clean restart. Whole-tab reads now go one at a time, whatever the memory.
+export function gvizIsFullTab(tq) { return !String(tq || '').trim(); }
+export const GVIZ_FULL_TAB_LIMIT = 1;
 // Above 400 MB only one big read at a time, two below (calm baseline ~350–400 MB, the guard restarts at 470 MB).
 // 17 Dec — while an EIR / StockDataa copy is being built, one big read at a time whatever the memory (see below).
 export function gvizHeavyLimitFor(rssMB, copyBuilding = false) {

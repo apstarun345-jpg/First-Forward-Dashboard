@@ -172,6 +172,19 @@ if (!isMainThread && workerData && workerData.publicPort) {
         const late = await live;
         return late ? send(res, late) : busy(res, path);
       }
+      // 2b) 22 Dec — the app manifest and its icons (/api/pwa/…) are the same for everybody and change only with the settings,
+      //     yet they waited 31 s behind a busy main thread after each deploy. Main gets 1.2 s, else the last good copy answers.
+      if (req.method === 'GET' && /^\/api\/pwa\/(manifest|icon\/\d+)$/.test(path)) {
+        const key = keyOf(path, encOf(req));
+        const live = proxy(req, res, { capture: true, timeoutMs: 60000 });
+        const first = await Promise.race([live, new Promise((r) => setTimeout(() => r('slow'), 1200))]);
+        if (first && first !== 'slow') { if (first.status === 200) remember(key, first.status, first.headers, first.body); return send(res, first); }
+        const hit = STATIC.get(key);
+        if (hit) { live.then((g) => { if (g && g.status === 200) remember(key, g.status, g.headers, g.body); }); return send(res, hit, { 'x-front': 'copy' }); }
+        const late = await live;
+        if (late && late.status === 200) remember(key, late.status, late.headers, late.body);
+        return late ? send(res, late) : busy(res, path);
+      }
       // 3) other static files (sw.js, manifest, icons…) → main server gets 1.2 s, else the file from disk (no-cache).
       //    v3.125.870 — sw.js waited behind a busy main thread, so phones never saw new versions (13 Dec: stuck on v864).
       if (req.method === 'GET' && !path.startsWith('/api/') && /\.[a-z0-9]{2,12}$/i.test(path)) {

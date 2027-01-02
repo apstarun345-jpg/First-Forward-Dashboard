@@ -28,7 +28,11 @@ test('one read always goes; more only while they fit', () => {
 
 test('every Google read in server.js passes the budget', () => {
   const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-  assert.match(src, /async function fetchUpstreamGoogle\(url, opts\) \{\n  const cost = gvizUrlCostMB\(url\);\n  await gvizBudgetAcquire\(cost, gvizPriority\(url\)\);/);
+  // 24 Dec — a whole-tab read takes its own one-slot gate first, then the budget, like every other read
+  const fug = src.slice(src.indexOf('async function fetchUpstreamGoogle(url, opts) {'), src.indexOf('async function fetchUpstreamGoogleGated('));
+  assert.match(fug, /const cost = gvizUrlCostMB\(url\);\n\s*await gvizBudgetAcquire\(cost, gvizPriority\(url\)\);/);
+  assert.ok(fug.indexOf('gvizFullAcquire()') < fug.indexOf('gvizBudgetAcquire('), 'whole-tab slot before the budget');
+  assert.match(fug, /return await fetchUpstreamGoogleGated\(url, opts\)/);
   assert.match(src, /finally \{ gvizBudgetRelease\(cost\); \}/);
 });
 

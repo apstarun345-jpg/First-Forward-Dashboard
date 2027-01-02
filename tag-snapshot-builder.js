@@ -129,7 +129,7 @@ export function leanParseGviz(text, appParse, sharedCells) {
   return { cols, rows: out, headers: table.parsedNumHeaders || 0, warnings: json.warnings || [] };
 }
 // Calls row(from, to) for each top-level element of the JSON array whose "[" is at `open`; returns the index of its "]" (-1 if unbalanced).
-function scanRows(s, open, row) {
+export function scanRows(s, open, row) {
   let depth = 0, inStr = false, from = -1;
   for (let i = open + 1; i < s.length; i++) {
     const ch = s.charCodeAt(i);

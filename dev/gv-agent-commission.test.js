@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import nodeCrypto from 'node:crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -18,9 +19,10 @@ function loadBuilder(rows, seen) {
     grab('function serverDateFromCell', '/**\n * 🛡️ Grouped'),
     grab('function gvcSheetId', 'async function gvAgentCommission(force)')
   ].join('\n');
-  return new Function('fetchUpstreamCached', 'upstreamUrl', 'parseGvizServer',
+  // 21 Dec — the builder unpacks big answers in slices (parseGvizServerSliced) and skips an answer it already unpacked (sha1)
+  return new Function('fetchUpstreamCached', 'upstreamUrl', 'parseGvizServer', 'parseGvizServerSliced', 'crypto',
     `${code}\nreturn { build: buildGvAgentCommission, sheetId: gvcSheetId };`)(
-    async (url) => { seen.push(url); return { body: 'x' }; }, (p) => p.get('tq'), () => ({ rows }));
+    async (url) => { seen.push(url); return { body: 'x' }; }, (p) => p.get('tq'), () => ({ rows }), async () => ({ rows }), nodeCrypto);
 }
 const CFG = { agentCol: 'A', tlCol: 'R', tlFallbackCol: 'C', productCol: 'L', commissionCol: 'M', dateCol: 'P', agentNameCol: 'B', tlNameCol: 'D', classCol: 'G', classFallbackCol: 'F', productId: '100000007832', tab: 'GV Master', label: 'VC4', suffix: '/tag', currency: '₹' };
 

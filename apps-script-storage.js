@@ -107,11 +107,13 @@ export class AppsScriptStore {
   async call(action, extra = {}, opts = {}) {
     let lastErr;
     const maxAttempts = opts.attempts || this.attempts || 3;
+    // 🧯 22 Dec — the request body is built ONCE, not again on every retry (a busy Sheet retries a write up to 5 times)
+    const body = opts.body || opts.rawBody || JSON.stringify({ secret: this.secret, action, ...extra });
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), opts.timeoutMs || this.timeoutMs);   // v3.125.117 — bade snapshot reads ko zyada samay
       try {
-        const sendBody = opts.body || JSON.stringify({ secret: this.secret, action, ...extra });
+        const sendBody = body;   // built once above
         { const n = typeof sendBody === 'string' ? Buffer.byteLength(sendBody) : (sendBody && sendBody.length) || 0; storeBytes.all += n; storeBytes.by[action] = (storeBytes.by[action] || 0) + n; }   // 📉 the meter: every call to the Sheet
         const response = await this.fetch(this.url, {
           method: 'POST', redirect: 'follow', signal: controller.signal,

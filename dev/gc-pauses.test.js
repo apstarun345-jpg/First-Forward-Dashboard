@@ -29,8 +29,18 @@ test('queue: at most one forced clean-up every 2 min while RSS stays above 330 M
   const { canRun } = load(s);
   for (let i = 0; i < 24; i++) { canRun(); s.now += 5000; }   // 2 min of 5 s polls
   assert.equal(s.gcs, 1);
-  canRun();
+  // 21 Dec — that clean-up did not get memory under the line, so the next waits 4 min, then 8, at most 10
+  for (let i = 0; i < 24; i++) { canRun(); s.now += 5000; }
+  assert.equal(s.gcs, 1);
+  for (let i = 0; i < 24; i++) { canRun(); s.now += 5000; }
   assert.equal(s.gcs, 2);
+  for (let i = 0; i < 12 * 30; i++) { canRun(); s.now += 5000; }   // 30 min more
+  assert.ok(s.gcs <= 2 + 4, `${s.gcs} clean-ups`);
+  // memory drops by itself → back to every 2 min
+  s.rss = 300; s.heap = 100; assert.equal(canRun(), true);
+  s.rss = 350; s.heap = 130; s.now += 121e3; canRun();
+  const n = s.gcs; s.now += 121e3; canRun();
+  assert.equal(s.gcs, n);   // the one before did not help → doubled again
 });
 
 test('bgQ: clean-up after a job only when it left a lot of garbage', async () => {
