@@ -237,6 +237,7 @@ html:not([data-theme="dark"]) .msp-in > .msp-prof:not(.msp-v3) > .msp-det, html:
 .opa-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .opa-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; background: #f1f5f9; color: #334155; }
 .opa-badge.gv { background: #dcfce7; color: #166534; } .opa-badge.ff { background: #dbeafe; color: #1e3a8a; } .opa-badge.role { background: #e0f2fe; color: #075985; }
+.opa-badge.life.back { background: #ccfbf1; color: #115e59; } .opa-badge.life.idle { background: #fff1e6; color: #9a3412; }
 .opa-badge.act i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .opa-badge.act.green { background: #ecfdf5; color: #047857; } .opa-badge.act.amber { background: #fffbeb; color: #b45309; } .opa-badge.act.red { background: #fef2f2; color: #b91c1c; }
 .opa-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }

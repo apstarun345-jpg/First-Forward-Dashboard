@@ -2912,6 +2912,10 @@ FF.pages = FF.pages || {};
           const li = lastActInfo({ name: pp.name, id: id }, tlKind, ch);
           const tone = li ? (li.days <= 3 ? 'green' : li.days <= 10 ? 'amber' : 'red') : '';
           const actBadge = li ? `<span class="opa-badge act ${tone}"><i></i>${li.days === 0 ? 'Active today' : li.days === 1 ? 'Active yesterday' : `${li.days} days ago`}${li.days >= 15 ? ' · inactive' : ''}</span>` : (q && q.lastActive ? `<span class="opa-badge">Last active ${esc(q.lastActive)}</span>` : '');
+          // v3.125.1128 — new, came back or inactive since when, over every saved month; and since when this person works
+          const tot = (q && q.totals) || {}, life = FF.life ? FF.life.status(ch, { id: [id, pp.sub].filter(Boolean), name: pp.name, tl: tlKind }, { cur: tot.curTotal || (li && li.key.slice(0, 7) === U.reportYm() ? 1 : 0), last: tot.lastTotal, lastKey: li ? li.key : '' }) : null;
+          if (FF.life && !FF.life.on && !MSP_DET.life) { MSP_DET.life = true; FF.life.ready(15000).then((ok) => { if (ok && MSP_DET.paint) MSP_DET.paint(); }); }
+          const lifeBadge = !life || !life.known ? '' : `${life.k === 'back' ? `<span class="opa-badge life back">${esc(life.text)}</span>` : life.k === 'idle' ? `<span class="opa-badge life idle">${esc(life.short)}</span>` : life.k === 'never' ? '<span class="opa-badge life">No tag yet</span>' : life.k === 'new' && tlKind ? '<span class="opa-badge life back">New this month</span>' : ''}${life.seen && life.sinceText && life.k !== 'never' && life.k !== 'new' ? `<span class="opa-badge life" title="From every month the site has saved">${esc(life.sinceText)}</span>` : ''}`;
           const actTile = li ? `<div class="opa-t msp-det-act ${tone}"><small>Last activation</small><b>${esc(U.labelDateKey(li.key))}${li.time ? `, ${esc(li.time.replace(/^0/, '').replace(/:\d\d (?=[AP]M)/, ' '))}` : ''}</b><em>${esc(U.fmt(li.qty))} tag${li.qty === 1 ? '' : 's'}</em></div>` : '';
           const tlTiles = tlKind ? '' : `${pp.direct || !tlName ? `<div class="opa-t"><small>TL</small><b>${esc(pp.direct ? 'Direct Agent (APS)' : (tlName || '—'))}</b></div>` : `<div class="opa-t"><small>TL${tlId ? ` · ${esc(tlId)}` : ''}</small><b><button type="button" class="mp-link-btn" data-ms-open-tl="1" data-ms-tl-name="${esc(tlName)}" data-ms-tl-id="${esc(tlId || '')}" data-ms-tl-ch="${ch}" title="${esc(tlName)} — Open in Master Search">${esc(tlName)} ↗</button></b></div>`}${pp.direct ? '' : mobTile('TL mobile', tlMob)}`;
           const acts = `${FF.auth && FF.auth.can && FF.auth.can('export') ? '<button class="btn small primary" data-msp-report title="Choose: Full report / Stock + pivot (ageing auto) / Current month / Last month — Excel">⬇ Full report</button>' : ''}<button class="btn small" data-ms-tags="${esc(pp.name)}">🏷️ Tag-level rows</button>${anBtn({ ch, kind: tlKind ? 'tl' : 'agent', id, name: pp.name, tl: tlName || '', pk: pp.kind })}`;
@@ -2923,7 +2927,7 @@ FF.pages = FF.pages || {};
           return `<div class="msp-det-card opa opc ${ch}">
             <div class="opc-h"><span class="ms-avatar ${ch}">${esc(String(pp.name || '?').slice(0, 1).toUpperCase())}</span>
               <div class="opa-nm"><b>${esc(pp.name)}</b> <button type="button" class="opa-b" data-copy="${esc(pp.name)}" title="Copy name">📋</button>${newTag}${ch === 'ff' && !tlKind ? `<span data-alias-of="${esc(pp.sub || '')}"></span>` : ''}</div>
-              <div class="opa-badges"><span class="opa-badge ${ch}">${ch === 'gv' ? 'GV Partner' : 'First Forward'}</span><span class="opa-badge role">${tlKind ? 'Team Leader' : 'Agent'}</span>${q && q.status && !li ? `<span class="opa-badge">${esc(q.status)}</span>` : ''}${actBadge}${FF.workPattern ? FF.workPattern.badge(wpQ, wpAgain) : ''}</div>
+              <div class="opa-badges"><span class="opa-badge ${ch}">${ch === 'gv' ? 'GV Partner' : 'First Forward'}</span><span class="opa-badge role">${tlKind ? 'Team Leader' : 'Agent'}</span>${q && q.status && !li ? `<span class="opa-badge">${esc(q.status)}</span>` : ''}${actBadge}${lifeBadge}${FF.workPattern ? FF.workPattern.badge(wpQ, wpAgain) : ''}</div>
               <div class="opa-act">${acts}</div></div>
             <div class="opc-f">
               <div class="opa-t"><small>${tlKind ? 'TL ID' : 'Agent ID'}</small><div class="opa-tv"><b class="mono">${id ? esc(id) : '<span class="dim">—</span>'}</b>${id ? `<button type="button" class="opa-b" data-copy="${esc(id)}" title="Copy ID">📋</button>` : ''}</div></div>
@@ -3450,7 +3454,7 @@ FF.pages = FF.pages || {};
       else ((FF.store && FF.store.get && FF.store.get('agentClass')) || []).forEach((r) => { if (r.channel !== 'GV Partner') note(r.agentId, r.name, r.ym, r.n); });
     } catch { /* optional */ }
     const cur = m.cur || U.reportYm(), last = m.last || U.prevMonthKey(cur), last2 = U.prevMonthKey(last);
-    const lastOf = (a) => { const x = (a.id && lastYm.get(`#${nId(a.id)}`)) || lastYm.get(`n:${nNm(a.name)}`) || ''; return x; };
+    const lastOf = (a) => { const x = (a.id && lastYm.get(`#${nId(a.id)}`)) || lastYm.get(`n:${nNm(a.name)}`) || ''; if (x || !FF.life) return x; const M = FF.life.monthsOf(ch, { id: a.id, name: a.name, tl: false }); return M[M.length - 1] || ''; };   // v3.125.1128 — older saved months too
     const N = (v) => Number(v) || 0;
     const N0 = (v) => Number(v) || 0;
     const tlRow = team.find((a) => a.isTl);
@@ -4422,13 +4426,13 @@ FF.pages = FF.pages || {};
         if (ym === d.cur) { o.curFull += 1; if (day <= cut) o.curN += 1; } else { o.lastFull += 1; if (day <= cut) o.lastN += 1; }
       });
     });
-    const status = (o) => (o.curN > 0 && o.lastFull === 0 ? 'new' : o.curN === 0 && o.lastN > 0 ? 'stopped' : o.curN > o.lastN ? 'up' : o.curN < o.lastN ? 'down' : 'flat');
+    const status = (o) => (o.curN > 0 && o.lastFull === 0 ? (o.id !== undefined && FF.life && FF.life.isOld(pr.ch, { id: o.id, name: o.name }, d.last) ? 'back' : 'new') : o.curN === 0 && o.lastN > 0 ? 'stopped' : o.curN > o.lastN ? 'up' : o.curN < o.lastN ? 'down' : 'flat');
     const fin = (map) => [...map.values()].map((o) => ({ ...o, delta: o.curN - o.lastN, st: status(o) })).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || b.curN - a.curN);
     const P = fin(people), C = fin(classes);
     const tot = P.reduce((a, o) => ({ cur: a.cur + o.curN, last: a.last + o.lastN }), { cur: 0, last: 0 });
     return { cut, P, C, tot };
   }
-  const GROWTH_ST = { new: '<span class="msp-hl blue">🆕 New</span>', stopped: '<span class="msp-hl red">⏹ Stopped</span>', up: '<span class="msp-hl green">▲ Existing · up</span>', down: '<span class="msp-hl amber">▼ Existing · down</span>', flat: '<span class="msp-hl">= Existing · same</span>' };
+  const GROWTH_ST = { back: '<span class="msp-hl green">↩ Came back</span>', new: '<span class="msp-hl blue">🆕 New</span>', stopped: '<span class="msp-hl red">⏹ Stopped</span>', up: '<span class="msp-hl green">▲ Existing · up</span>', down: '<span class="msp-hl amber">▼ Existing · down</span>', flat: '<span class="msp-hl">= Existing · same</span>' };
   async function openGrowth(ch) {
     const pr = REPORT_CTX.prs[ch];
     if (!pr) { U.toast('The profile is still loading — try again in 2 sec', 'warn'); return; }
@@ -4447,7 +4451,7 @@ FF.pages = FF.pages || {};
       const peopleTbl = `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>${isTl ? 'Agent' : 'Agent'}</th><th>ID</th><th>Status</th><th class="num">${esc(L(d.last))} (1–${g.cut})</th><th class="num">${esc(L(d.cur))} (1–${g.cut})</th><th class="num">Change</th><th class="num">Share of change</th><th class="num">Last month full</th></tr></thead><tbody>${g.P.map((o) => `<tr><td><b>${esc(o.name)}</b></td><td>${esc(o.id)}</td><td>${GROWTH_ST[o.st]}</td><td class="num">${U.fmt(o.lastN)}</td><td class="num">${U.fmt(o.curN)}</td><td class="num"><b style="font-size:inherit;display:inline;color:${o.delta > 0 ? '#16a34a' : o.delta < 0 ? '#dc2626' : 'inherit'}">${o.delta > 0 ? '+' : ''}${U.fmt(o.delta)}</b></td><td class="num">${share(o)}</td><td class="num">${U.fmt(o.lastFull)}</td></tr>`).join('') || '<tr><td colspan="8" class="dim">No issuance in these two months</td></tr>'}</tbody></table></div>`;
       const classTbl = `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Class</th><th class="num">${esc(L(d.last))} (1–${g.cut})</th><th class="num">${esc(L(d.cur))} (1–${g.cut})</th><th class="num">Change</th><th class="num">Growth</th></tr></thead><tbody>${['VC4', 'VC20', 'VC5+'].map((k) => g.C.find((o) => o.name === k) || { name: k, curN: 0, lastN: 0, delta: 0 }).map((o) => `<tr><td><b>${esc(o.name)}</b></td><td class="num">${U.fmt(o.lastN)}</td><td class="num">${U.fmt(o.curN)}</td><td class="num">${o.delta > 0 ? '+' : ''}${U.fmt(o.delta)}</td><td class="num">${o.lastN ? U.pctHtml((o.delta / o.lastN) * 100, { decimals: 0 }) : (o.curN ? '<span class="msp-hl blue">new</span>' : '—')}</td></tr>`).join('')}</tbody></table></div>`;
       const newN = g.P.filter((o) => o.st === 'new').length, stopN = g.P.filter((o) => o.st === 'stopped').length;
-      const body = `<p class="dim small">Same period compared: days 1–${g.cut} of ${esc(L(d.cur))} vs days 1–${g.cut} of ${esc(L(d.last))}. New = no issuance at all last month. Stopped = issued last month, none this month.</p>
+      const body = `<p class="dim small">Same period compared: days 1–${g.cut} of ${esc(L(d.cur))} vs days 1–${g.cut} of ${esc(L(d.last))}. New = first tags ever. Came back = an old agent with none last month. Stopped = issued last month, none this month.</p>
         <p><b>${U.fmt(g.tot.last)}</b> → <b>${U.fmt(g.tot.cur)}</b> · ${pct === null ? 'no base' : U.pctHtml(pct, { decimals: 1 })} · ${U.fmt(g.P.length)} ${g.P.length === 1 ? 'agent' : 'agents'} · <span class="msp-hl blue">${U.fmt(newN)} new</span> <span class="msp-hl red">${U.fmt(stopN)} stopped</span></p>
         ${isTl && ups.length ? `<h4>▲ Growth is up because of</h4><div class="kd-chips">${ups.map(chip).join('')}</div>` : ''}
         ${isTl && downs.length ? `<h4>▼ Growth is down because of</h4><div class="kd-chips">${downs.map(chip).join('')}</div>` : ''}

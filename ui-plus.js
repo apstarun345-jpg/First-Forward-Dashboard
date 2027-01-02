@@ -134,6 +134,7 @@
       idx = set;
     }
     /** Data ready karo (ek baar). Resolve → true jab index bana. */
+    try { window.addEventListener('ff:life', () => { idx = null; if (FF.newAgents && FF.newAgents.collect && FF.newAgents.collect.clear) FF.newAgents.collect.clear(); }); } catch { /* tests */ }
     function ready() {
       if (idx) return Promise.resolve(true);
       if (loading) return loading;
