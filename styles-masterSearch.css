@@ -238,3 +238,12 @@ html[data-theme="dark"] .msp-mon-l p span.m5 { background: #431407; border-color
 html[data-theme="dark"] .msp-mon-l > .rep > span { color: #c7d2fe; } html[data-theme="dark"] .msp-mon-l > .cha > span { color: #fed7aa; }
 .msp-mon-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 620px) { .msp-mon-grid.three { grid-template-columns: 1fr; } }
+/* v3.125.1122 — numbers on the month cards open their tags */
+.msp-mon-c [data-kpi], .msp-mon-c [data-msp-tags] { cursor: pointer; }
+.msp-mon-n > [data-kpi]:hover, .msp-mon-n > [data-msp-tags]:hover { color: #1d4ed8; text-decoration: underline; text-underline-offset: 4px; }
+.msp-mon-g > [data-kpi]:hover, .msp-mon-g > [data-msp-tags]:hover, .msp-mon-l p > [data-kpi]:hover, .msp-mon-l p > [data-msp-tags]:hover, .msp-mon-x > [data-kpi]:hover, .msp-mon-x > [data-msp-tags]:hover { box-shadow: 0 0 0 1.5px #3b82f6 inset; }
+.msp-mon-f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.msp-mon-f .msp-mon-s { margin-left: 0; }
+.msp-mon-t { margin-left: auto; border: 1px solid #bfdbfe; background: var(--card, #fff); color: #1d4ed8; font: inherit; font-weight: 700; border-radius: 999px; padding: 2px 9px; cursor: pointer; white-space: nowrap; }
+.msp-mon-t:hover { background: #1d4ed8; color: #fff; }
+.msp-mon-o { margin-left: auto; font-size: 10.5px; color: var(--muted, #64748b); }
