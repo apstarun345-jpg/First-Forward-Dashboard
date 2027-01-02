@@ -13246,6 +13246,23 @@ async function handleApi(req, res, url) {
     try { const files = await fs.readdir(SIDE_ARCH_DIR); side.chassis = files.map((f) => (/^chassis-(\d{4}-\d{2})\.json\.gz$/.exec(f) || [])[1]).filter(Boolean).sort(); const t = await gzJsonRead(path.join(SIDE_ARCH_DIR, 'toll-daily.json.gz')); side.tollRows = t && t.rows ? t.rows.length : 0; } catch { /* nothing saved yet */ }
     return sendJson(res, 200, { ok: true, on: true, keep: RAW_ARCH_KEEP, running: rawArch.running, lastRun: rawArch.lastRun, err: rawArch.err, months: await rawArchIndex(), side, counts: await monthBookStatus() }, { 'Cache-Control': 'private, no-store' });
   }
+  // 🏷️ v3.125.1122 — every tag of one person in a saved month, from the Mac's tag-level archive (list, or ?excel=1)
+  if (p === '/api/month-tags' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    if (!SITE_COPY || user.role !== 'admin') throw new HttpError(403, 'This list is only for an admin on the Mac.');
+    const Q = url.searchParams, ch = Q.get('ch') === 'gv' ? 'gv' : 'ff', ym = String(Q.get('ym') || ''); if (!/^\d{4}-\d{2}$/.test(ym)) throw new HttpError(400, 'Bad month');
+    const T = await monthTags(ch, ym, { tl: Q.get('tl') === '1', ids: String(Q.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30), name: String(Q.get('name') || '').slice(0, 120) });
+    if (!T) return sendJson(res, 200, { ok: true, saved: false, rows: [] }, { 'Cache-Control': 'private, no-store' });
+    if (Q.get('excel') === '1') {
+      const cls = String(Q.get('cls') || ''), f = String(Q.get('f') || ''), L = T.rows.filter((r) => monthTagHit(r, cls, f));
+      const keep = MONTH_TAG_HEAD.map((_, i) => i).filter((i) => L.some((r) => r[i] !== ''));
+      const buf = await xlsxFile([{ name: `${ch.toUpperCase()} ${ym}`, header: keep.map((i) => MONTH_TAG_HEAD[i]), rows: L.map((r) => keep.map((i) => r[i])) }]);
+      const nm = (String(Q.get('name') || 'tags').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tags').slice(0, 40);
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${nm}-${ym}.xlsx"`, 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+      return res.end(buf);
+    }
+    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, saved: true, head: MONTH_TAG_HEAD, rows: T.rows, partial: T.partial }), { 'Cache-Control': 'private, no-store' });
+  }
   // 📆 v3.125.1119 — one person's tags per month for months older than the sheets (FF: payout sheet counts, GV: GV API)
   if (p === '/api/month-counts' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Sign in first.');
@@ -13253,7 +13270,8 @@ async function handleApi(req, res, url) {
     await monthBookLoad();
     const ch = url.searchParams.get('ch') === 'gv' ? 'gv' : 'ff', ids = String(url.searchParams.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30);
     const months = personMonths(monthBook.d[ch], { tl: url.searchParams.get('tl') === '1', ids, name: String(url.searchParams.get('name') || '').slice(0, 120) });
-    return sendJson(res, 200, { ok: true, ch, months, busy: !!monthBook.todo }, { 'Cache-Control': 'private, no-store' });
+    const tags = Object.keys(await rawArchIndex()).filter((k) => k.startsWith(`${ch}-`)).map((k) => k.slice(3));   // months saved tag by tag: their numbers open the tag list
+    return sendJson(res, 200, { ok: true, ch, months, tags, busy: !!monthBook.todo }, { 'Cache-Control': 'private, no-store' });
   }
   // 🗄️ v3.125.1104 — Issuance archive on the Mac: the EIR sheet keeps ~95 days, so each finished month's daily issuance rows
   //    (the same grouped rows the pages use) are kept here as a file per month, and pages use them once the sheet no longer has the whole month.
@@ -24487,6 +24505,31 @@ async function monthBookFf(ym) {
   }
   return null;
 }
+/** VC class of a GV tag ('' when the API gives none). */
+const gvTagClass = (cch, vc) => { const b = cch || vc ? classBucket(cch, vc, (db.settings || {}).gvClassCch) : ''; return b === 'VC5+' ? tvcLabel(cch || vc) : b; };
+// 🏷️ v3.125.1122 — the tags of a person in a saved month. A row: see MONTH_TAG_HEAD.
+const MONTH_TAG_HEAD = ['Date', 'Time', 'Tag ID', 'Vehicle number', 'Serial number', 'Class', 'Type', 'Tag status', 'Agent', 'Agent ID', 'TL', 'TL ID', 'Customer', 'Customer ID', 'KYC', 'Product', 'Commission status'];
+const monthTagHit = (r, cls, f) => (!cls || (cls === 'VC5+' ? /^VC/.test(r[5]) && r[5] !== 'VC4' && r[5] !== 'VC20' : cls === 'none' ? !r[5] : r[5] === cls)) && (!f || (f === 'repl' ? r[6] === 'Replacement' : r[6] === 'Chassis'));
+async function monthTags(ch, ym, want) {
+  const meta = (await rawArchIndex())[`${ch}-${ym}`]; if (!meta) return null;
+  let d; try { d = JSON.parse(zlib.gunzipSync(await fs.readFile(path.join(RAW_ARCH_DIR, `${ch}-${ym}.json.gz`))).toString('utf8')); } catch { return null; }
+  let N = d.v === 2 ? d.names : d.cols, get;
+  if (d.v === 2) { const by = new Map(d.cols.map((c) => [c.c, c])); get = (i, r) => { const c = by.get(i); return c ? (c.d ? c.d[c.i[r]] : c.v[r]) || '' : ''; }; } else get = (i, r) => String((d.rows[r] || [])[i] || '');
+  const n = d.v === 2 ? d.n : d.rows.length, at = (...re) => { for (const x of re) { const i = N.findIndex((h) => x.test(String(h).trim())); if (i >= 0) return i; } return -1; };
+  const C = ch === 'ff'
+    ? { date: at(/^ISSUE_DATE$/i), time: at(/^ISSUE_TIME$/i), tag: at(/^TAG_ID$/i), vrn: at(/^VRN$/i), sno: at(/^SERIAL/i, /BARCODE/i), cch: at(/^CCH$/i), vc: -1, type: at(/^TYPE$/i), vt: at(/^VRN ?Type$/i), st: at(/^TAG_STATUS$/i), an: at(/^TAG_ISSUING_AGENT_NAME$/i), ai: at(/^TAG_ISSUING_AGENT_ID$/i), ai2: at(/^TAG_ISSUING_AGENT_LEGACY_ID$/i), tn: at(/^TL Name FF$/i, /^TL Name$/i), ti: at(/^TL ID$/i), m: at(/^Master ID$/i), c1: at(/^CUSTOMER_FIRST_NAME$/i), c2: at(/^CUSTOMER_LAST_NAME$/i), ci: at(/^CUSTOMER_ID$/i), kyc: at(/^KYC_MODE$/i), pr: at(/^PRODUCT_DESCRIPTION$/i), cs: -1 }
+    : { date: at(/^ISSUE_DATE$/i, /^Date$/i), time: at(/^ISSUE_TIME$/i, /^Time$/i), tag: at(/^TAG_ID$/i, /^tag_id_number$/i), vrn: at(/^VRN$/i, /^vno$/i), sno: at(/^SERIAL_NO$/i, /^sno$/i), cch: at(/^CCH$/i), vc: at(/^TAG_CLASS$/i, /^vclass$/i), type: -1, vt: -1, st: at(/^STATUS$/i), an: at(/^AGENT_NAME$/i), ai: at(/^AGENT_ID$/i, /^unique_id$/i), ai2: -1, tn: at(/^TL_NAME$/i, /^supervisor_name$/i), ti: at(/^TL_ID$/i, /^supervisor_agent_id$/i), m: -1, c1: at(/^CUSTOMER_NAME$/i, /^name$/i), c2: -1, ci: -1, kyc: -1, pr: at(/^PRODUCT_ID$/i), cs: at(/^COMMISSION_STATUS$/i) };
+  const ids = new Set((want.ids || []).map((x) => payoutCore.idNorm(x)).filter((x) => x.length >= 3)), nm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(), name = nm(want.name), gvId = String(((db.settings || {}).eir || {}).gvMasterId || '5845036');
+  const g = (i, r) => (i < 0 ? '' : String(get(i, r)).trim()), pick = (byName) => { const L = []; for (let r = 0; r < n; r++) { if (ch === 'ff' && g(C.m, r).replace(/\.0+$/, '') === gvId) continue; const a = payoutCore.idNorm(g(C.ai, r)), a2 = payoutCore.idNorm(g(C.ai2, r)), t = payoutCore.idNorm(g(C.ti, r)); if (byName ? nm(g(want.tl ? C.tn : C.an, r)) === name : (a && ids.has(a)) || (a2 && ids.has(a2)) || (want.tl && t && ids.has(t))) L.push(r); } return L; };
+  let L = ids.size ? pick(false) : []; if (!L.length && name.length >= 3 && !/^(APS|NA|DIRECT)$/.test(name)) L = pick(true);
+  const time = (x) => { const m = /(\d{1,2}:\d{2}(:\d{2})?)/.exec(x); return m ? m[1] : ''; }, st = db.settings || {};
+  const rows = L.map((r) => {
+    const vrn = g(C.vrn, r), cls = ch === 'gv' ? gvTagClass(g(C.cch, r), g(C.vc, r)) : tvcLabel(g(C.cch, r));
+    const type = ch === 'gv' ? (/replace/i.test(g(C.st, r)) ? 'Replacement' : vrnLengthStatus(vrn, st) === 'chassis' ? 'Chassis' : 'Issuance') : /replace/i.test(g(C.type, r)) ? 'Replacement' : /chassis/i.test(g(C.vt, r)) ? 'Chassis' : 'Issuance';
+    return [g(C.date, r).slice(0, 10), time(g(C.time, r)), g(C.tag, r), vrn, g(C.sno, r), cls, type, g(C.st, r), g(C.an, r), g(C.ai, r), ch === 'ff' || g(C.tn, r) ? g(C.tn, r) : 'Direct', g(C.ti, r), [g(C.c1, r), g(C.c2, r)].filter(Boolean).join(' '), g(C.ci, r), g(C.kyc, r), g(C.pr, r), g(C.cs, r)];
+  }).sort((a, b) => (`${a[0]} ${a[1]}` < `${b[0]} ${b[1]}` ? 1 : -1));
+  return { rows, partial: ym >= new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 7) };
+}
 async function monthBookGv(ym) {
   const s = db.settings || {}, last = eirMonthDays(ym), from = `${ym}-01`, to = `${ym}-${String(last).padStart(2, '0')}`, seen = new Set(), C = gvCounter(), raw = [], extra = [];
   for (let d = botAddDays(from, -1); d <= botAddDays(to, 1); d = botAddDays(d, 1)) {
@@ -24494,8 +24537,8 @@ async function monthBookGv(ym) {
     for (const r of data || []) {
       const tag = String(r.tag_id_number || r.tag_id || r.tagId || '').trim(), id = String(r.unique_id || r.id || '').trim(), sno = String(r.sno || r.serial_no || '').trim(), k = tag || `${id}|${sno}`; if (seen.has(k)) continue;
       const added = String(r.date_added || r.dateAdded || r.created_at || '').trim(), day = /^\d{4}-\d{2}-\d{2}/.test(added) ? added.slice(0, 10) : d; if (day < from || day > to) continue; seen.add(k);
-      const cch = String(r.cch || '').trim(), vc = String(r.vclass || r.v_class || '').trim(), vno = String(r.vno || r.v_no || r.vehicle_no || '').trim(), b = cch || vc ? classBucket(cch, vc, s.gvClassCch) : '';
-      C.add({ id, name: r.agent_name, tlId: r.supervisor_agent_id, tlName: r.supervisor_name, cls: b === 'VC5+' ? tvcLabel(cch || vc) : b, rep: /replace/i.test(String(r.status || '')), cha: vrnLengthStatus(vno, s) === 'chassis' });
+      const cch = String(r.cch || '').trim(), vc = String(r.vclass || r.v_class || '').trim(), vno = String(r.vno || r.v_no || r.vehicle_no || '').trim(), gcls = gvTagClass(cch, vc);
+      C.add({ id, name: r.agent_name, tlId: r.supervisor_agent_id, tlName: r.supervisor_name, cls: gcls, rep: /replace/i.test(String(r.status || '')), cha: vrnLengthStatus(vno, s) === 'chassis' });
       { for (const n of Object.keys(r)) if (!GV_API_KNOWN.has(n) && !extra.includes(n)) extra.push(n); raw.push([tag, vno, sno, day, added.slice(11, 19), vc, cch, id, r.agent_name, r.supervisor_agent_id, r.supervisor_name, r.name || r.customer_name, r.product_id, r.amount, r.commission, r.commission_status, r.status, ...extra.map((n) => (r[n] && typeof r[n] === 'object' ? JSON.stringify(r[n]) : r[n]))].map((x) => (x == null ? '' : String(x)))); }
     }
     await new Promise((ok) => setTimeout(ok, 700));   // gentle on the GV server
