@@ -781,6 +781,28 @@ window.FF = window.FF || {};
     const band = mape === null ? null : Math.round(now.expected * mape);
     return { ...now, soFar, cutoffMins: cutoff, accuracy: mape === null ? null : Math.max(0, 100 - mape * 100), low: band === null ? null : Math.max(soFar, now.expected - band), high: band === null ? null : now.expected + band, days: errs.length };
   }
+  /** 🎯 v3.125.1138 — how right the forecast was: for each of the last `days` full days, what it would have said at the given times
+   *  (only the data from before that day, plus that day's tags up to that time) against the day's real total.
+   *  → { days: [{ key, actual, at: [{ cut, expected, err }] }], cuts, avg: [accuracy % per cut], within10: [days within ±10% per cut] } */
+  function gvForecastCheck(rows, todayKey, opts) {
+    const o = opts || {}, cuts = o.cuts || [0, 720, 960], want = o.days || 30;
+    const all = (rows || []).filter((r) => r && r.key), count = new Map();
+    for (const r of all) count.set(r.key, (count.get(r.key) || 0) + 1);
+    const keys = [...count.keys()].filter((k) => k < todayKey && count.get(k) >= 5).sort().slice(-want);
+    const out = [];
+    for (const k of keys) {
+      const actual = count.get(k), at = [];
+      for (const cut of cuts) {
+        const part = all.filter((r) => r.key < k || (r.key === k && Number.isFinite(r.mins) && r.mins <= cut));
+        const f = gvDayForecast(part, k, { cutoffMins: cut });
+        at.push(f ? { cut, expected: f.expected, soFar: f.soFar, err: (f.expected - actual) / actual } : { cut, expected: null, err: null });
+      }
+      out.push({ key: k, actual, at });
+    }
+    const avg = cuts.map((_, i) => { const e = out.map((d) => d.at[i].err).filter((x) => x !== null); return e.length ? Math.max(0, 100 - (e.reduce((a, b) => a + Math.abs(b), 0) / e.length) * 100) : null; });
+    const within10 = cuts.map((_, i) => out.filter((d) => d.at[i].err !== null && Math.abs(d.at[i].err) <= 0.1).length);
+    return { days: out, cuts, avg, within10 };
+  }
   /** "18:28:20" / "6:28 PM" → minutes of day. */
   function timeToMins(t) {
     const m = String(t || '').match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?/);
@@ -835,5 +857,5 @@ window.FF = window.FF || {};
     (rows || []).forEach((r) => { const n = Number(r.n) || 0; if (!n) return; if (none(r.agentName) && none(r.tlName)) { o.free += n; return; } o.n += n; if (classGroup(r.cls) === 'VC5+') o.comm += n; else o.core += n; o.byClass.set(r.cls, (o.byClass.get(r.cls) || 0) + n); });
     return o;
   }
-  FF.model = { archiveStatus, classGroup, heldStock, channelOf, eirOnlyDaily, loadDaily, loadWrongVrn, loadAgentDailyClass, loadAgents, loadStatus, loadStock, loadStockAgents, loadAgentClassMonthly, loadKycMonthly, loadKycAll, loadGvKycMonthly, loadKycPeople, kycRatio, kycClassHtml, gvDayForecast, timeToMins, loadRangePeople, loadStockMovements, loadStockRows, loadStockAgentTypes, loadStockAging, months, latestDate, dailySeries, summary, byDim };
+  FF.model = { gvForecastCheck, archiveStatus, classGroup, heldStock, channelOf, eirOnlyDaily, loadDaily, loadWrongVrn, loadAgentDailyClass, loadAgents, loadStatus, loadStock, loadStockAgents, loadAgentClassMonthly, loadKycMonthly, loadKycAll, loadGvKycMonthly, loadKycPeople, kycRatio, kycClassHtml, gvDayForecast, timeToMins, loadRangePeople, loadStockMovements, loadStockRows, loadStockAgentTypes, loadStockAging, months, latestDate, dailySeries, summary, byDim };
 })(window.FF);

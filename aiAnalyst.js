@@ -345,7 +345,7 @@ FF.pages = FF.pages || {};
     try {
       const s = JSON.parse(localStorage.getItem(UIKEY) || '{}');
       if (['gv', 'ff'].includes(s.ch)) u.ch = s.ch; if (SEGS.includes(s.seg)) u.seg = s.seg;
-      if (typeof s.q === 'string') u.q = s.q.slice(0, 60); if (typeof s.gst === 'string' && (s.gst === 'all' || ST[s.gst])) u.gst = s.gst; u.old = s.old === true; if (BX[s.sel] || QB[s.sel]) u.sel = s.sel; if (TB[s.tls]) u.tls = s.tls; if (['overview', 'svi', 'weekday', 'newagents'].includes(s.tab)) u.tab = s.tab;
+      if (typeof s.q === 'string') u.q = s.q.slice(0, 60); if (typeof s.gst === 'string' && (s.gst === 'all' || ST[s.gst])) u.gst = s.gst; u.old = s.old === true; if (BX[s.sel] || QB[s.sel]) u.sel = s.sel; if (TB[s.tls]) u.tls = s.tls; if (['overview', 'svi', 'weekday', 'newagents', 'alerts'].includes(s.tab)) u.tab = s.tab;
       ['p', 't', 'g', 'q', 'i', 's', 'w'].forEach((k) => { const t = s.t && s.t[k]; if (t && typeof t.sort === 'string') u.t[k] = { sort: t.sort.slice(0, 12), dir: t.dir === 'asc' ? 'asc' : 'desc', all: t.all === true }; });
     } catch { /* default */ }
     return u;
@@ -638,7 +638,7 @@ FF.pages = FF.pages || {};
         <input id="ax-q" class="input ax-search" type="search" value="${esc(ui.q)}" placeholder="🔎 Name, ID or TL">
         <span class="ax-fresh">🟩 GV ${esc(dl(a.gvLatest))} · 🟦 FF ${esc(dl(a.ffLatest))}</span>
       </div>
-      <div class="ax-tabs">${[['overview', 'Overview'], ['svi', '📦 Stock vs Issuance'], ['weekday', 'Weekday'], ['newagents', 'New agents']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}</div>
+      <div class="ax-tabs">${[['overview', 'Overview'], ['svi', '📦 Stock vs Issuance'], ['weekday', 'Weekday'], ['newagents', 'New agents'], ['alerts', 'Alerts']].map(([k, l]) => `<button type="button" data-tab="${k}">${k === 'alerts' && FF.icons ? FF.icons.get('alert', 14) : ''}${l}</button>`).join('')}</div>
       <div id="ax-main"></div>
       <p class="foot-note">Projection = so far ÷ days elapsed × days in month. Growth ≥ +5%, Stable −5% to +5%, De-growth −5% to −30%, High de-growth below −30% (or 0 this month). A TL's number = the TL + their whole team. FF = EIR (master ID ≠ ${esc(a.gvId)}), GV = GV Master.</p>`;
     let cur = null;
@@ -655,11 +655,12 @@ FF.pages = FF.pages || {};
       cur = sections(a, ent, ui);
       const axMain = U.$('#ax-main', root);
       // 📦 v3.125.943 — Stock vs Issuance: agents & TLs, GV & FF, class-wise (own module, own filters + search)
-      if (ui.tab === 'newagents') { axMain.__sviOn = false; if (!axMain.__naOn) { axMain.innerHTML = '<div></div>'; axMain.__naOn = true; } if (FF.aiNewAgents) FF.aiNewAgents.mount(axMain.firstElementChild || axMain); else axMain.innerHTML = '<div class="empty-state">The New agents module did not load — refresh the page.</div>'; }
-      else if (ui.tab === 'svi') { axMain.__naOn = false; if (!axMain.__sviOn) { axMain.innerHTML = ''; axMain.__sviOn = true; } if (FF.aiSvi) FF.aiSvi.mount(axMain, { ch: ui.ch }); else axMain.innerHTML = '<div class="empty-state">Stock vs Issuance module did not load — refresh the page.</div>'; }
-      else { axMain.__sviOn = false; axMain.__naOn = false; axMain.innerHTML = cur.parts[ui.tab] || board(a, ui); if (!cur.parts[ui.tab]) needClass(a); }
+      if (ui.tab === 'alerts') { axMain.__sviOn = false; axMain.__naOn = false; if (!axMain.__alTab) { axMain.innerHTML = '<div></div>'; axMain.__alTab = true; } if (FF.aiAlerts) FF.aiAlerts.mount(axMain.firstElementChild || axMain); else axMain.innerHTML = '<div class="empty-state">The Alerts module did not load — refresh the page.</div>'; }
+      else if (ui.tab === 'newagents') { axMain.__alTab = false; axMain.__sviOn = false; if (!axMain.__naOn) { axMain.innerHTML = '<div></div>'; axMain.__naOn = true; } if (FF.aiNewAgents) FF.aiNewAgents.mount(axMain.firstElementChild || axMain); else axMain.innerHTML = '<div class="empty-state">The New agents module did not load — refresh the page.</div>'; }
+      else if (ui.tab === 'svi') { axMain.__alTab = false; axMain.__naOn = false; if (!axMain.__sviOn) { axMain.innerHTML = ''; axMain.__sviOn = true; } if (FF.aiSvi) FF.aiSvi.mount(axMain, { ch: ui.ch }); else axMain.innerHTML = '<div class="empty-state">Stock vs Issuance module did not load — refresh the page.</div>'; }
+      else { axMain.__alTab = false; axMain.__sviOn = false; axMain.__naOn = false; axMain.innerHTML = cur.parts[ui.tab] || board(a, ui); if (!cur.parts[ui.tab]) needClass(a); }
       body.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
-      ['#ax-ch', '#ax-seg', '#ax-q'].forEach((sel) => { const el = body.querySelector(sel); if (el) el.style.display = ui.tab === 'svi' || ui.tab === 'newagents' ? 'none' : ''; });   // svi has its own filters
+      ['#ax-ch', '#ax-seg', '#ax-q'].forEach((sel) => { const el = body.querySelector(sel); if (el) el.style.display = ui.tab === 'svi' || ui.tab === 'newagents' || ui.tab === 'alerts' ? 'none' : ''; });   // svi has its own filters
       body.querySelectorAll('[data-ch]').forEach((b) => b.classList.toggle('on', b.dataset.ch === ui.ch));
       body.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === ui.seg));
     };

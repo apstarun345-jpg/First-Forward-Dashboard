@@ -18,6 +18,7 @@ import './robotSay.js';
 import { Readable } from 'node:stream';
 import { createMenu } from './telegram-menu.js';
 import { createDriveBackup } from './drive-backup.js';
+import { findTwice } from './vrn-twice.js';
 import { teamOnly, scoped, TL_PAGES } from './telegram-more.js';
 import { createBotData, clsOf, addDays as botDayAdd, monthEnd as botMonthEnd } from './bot-data.js';
 import { xlsxFile, pdfFile } from './bot-files.js';
@@ -13241,6 +13242,20 @@ async function handleApi(req, res, url) {
     requireAdmin(user); return sendJson(res, 200, { on: SITE_COPY ? await macOnAir() : await robotVoiceFar.onAir() }, { 'Cache-Control': 'private, no-store' });
   }
   // 🗄️ v3.125.1113 — tag-level archive status (Mac): months saved per source; admin can start a run
+  // 🚗 v3.125.1138 — one vehicle, two or more tags (EIR rows saved on this server: FF and GV) — AI Business Analyst → Alerts
+  if (p === '/api/vrn-twice' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    const today = istTodayKey(), from = addDayKey(today, -(Math.min(120, Math.max(7, Number(url.searchParams.get('days')) || 90)) - 1));
+    const key = `${from}|${dailySig(eirRawCfg().sigKey)}`;
+    if (vrnTwiceMemo.key === key && Date.now() - vrnTwiceMemo.at < 10 * 60e3) return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', vrnTwiceMemo.body, { 'Cache-Control': 'no-store' });
+    const f = await eirRawRows(from, today, { cacheOnly: true });
+    const gvId = String(((db.settings || {}).eir || {}).gvMasterId || '5845036').trim().replace(/\.0+$/, '');
+    let first = ''; for (const r of f.rows) { const d = gvizCellDayKey(r[0]); if (d && (!first || d < first)) first = d; }
+    const out = findTwice(f.rows, { gvId, dayOf: gvizCellDayKey });
+    const body = JSON.stringify({ ok: true, from: first || from, to: today, days: f.cachedDays, rows: f.rows.length, ...out });
+    if (f.rows.length) vrnTwiceMemo = { key, at: Date.now(), body };
+    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', body, { 'Cache-Control': 'no-store' });
+  }
   if (p === '/api/raw-archive') {
     if (!user) throw new HttpError(401, 'Sign in first.');
     if (!SITE_COPY) return sendJson(res, 200, { ok: true, on: false, months: {} });
@@ -24307,6 +24322,7 @@ const EIR_ARCH_DIR = path.join(DATA_DIR, 'eir-archive'), eirArchMemo = { index: 
 // 🗄️ v3.125.1114 — Chassis closure and Toll debit archive on the Mac. The chassis report keeps 95 days and the toll summary its last
 //    800 rows; the Mac keeps 12 months of both (one small file per month for chassis, one file for toll), a day is never replaced by
 //    a copy with fewer rows, and the pages get the whole year on the Mac site.
+let vrnTwiceMemo = { key: '', at: 0, body: '' };
 const SIDE_ARCH_DIR = path.join(DATA_DIR, 'side-archive'), sideArch = { chassisSig: '', chassis: null, tollSig: '' };
 const keepFromYm = () => { const d = new Date(Date.now() + 330 * 60e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 12); return d.toISOString().slice(0, 7); };
 async function gzJsonRead(f) { try { return JSON.parse(zlib.gunzipSync(await fs.readFile(f)).toString('utf8')); } catch { return null; } }
