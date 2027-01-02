@@ -38,6 +38,7 @@ FF.pages = FF.pages || {};
   const classify = (r) => {
     r.type = r.direct ? 'direct' : 'managed';
     r.deg = r.cur > 0 && r.last > 0 && (r.proj > 0 ? r.proj : projected(r.cur, r.ch)) < r.last;   // issuing, but on track for less than last month
+    r.life = FF.life ? FF.life.status(r.ch, { id: r.id, name: r.name }, { cur: r.cur, last: r.last, lastKey: /^\d{4}-\d{2}-\d{2}$/.test(r.lastKey || '') ? r.lastKey : '' }) : null;   // since when, over every saved month
     r.status = r.cur > 0 ? 'active' : r.last > 0 ? 'in1' : 'in2';   // in1 = inactive this month, in2 = inactive 2 months
     return r;
   };
@@ -50,7 +51,7 @@ FF.pages = FF.pages || {};
       const list = (FF.pages.performance && FF.pages.performance.agents && FF.pages.performance.agents()) || [];
       list.forEach((a) => {
         const stock = num(a.stockTotal); if (stock <= 0 || isOffice(a.agentId || a.id, a.name)) return;
-        out.push(classify({ ch: 'ff', id: clean(a.agentId || a.id), name: clean(a.name || a.agentId), tlName: clean(a.tlName), tlId: clean(a.tlId), direct: isDirect(a, 'ff'), stock, vc4Stock: num(a.stockVc4), cls: clsOf(fm, a.agentId || a.id, a.name), proj: num(a.curProjected), cur: num(a.curTotal), last: num(a.lastTotal), lastActive: clean(a.lastActive).replace(/^[^\p{L}\d]+/u, '') }));
+        out.push(classify({ ch: 'ff', id: clean(a.agentId || a.id), name: clean(a.name || a.agentId), tlName: clean(a.tlName), tlId: clean(a.tlId), direct: isDirect(a, 'ff'), stock, vc4Stock: num(a.stockVc4), cls: clsOf(fm, a.agentId || a.id, a.name), proj: num(a.curProjected), cur: num(a.curTotal), last: num(a.lastTotal), lastKey: a.lastIssueKey || '', lastActive: clean(a.lastActive).replace(/^[^\p{L}\d]+/u, '') }));
       });
     } catch (err) { state.sourceErrors.ff = err.message || 'FF summary unavailable'; }
     return out;
@@ -128,7 +129,7 @@ FF.pages = FF.pages || {};
       o.cur = Math.max(get(led[cur], o.id, o.name), get(rollCur, o.id, o.name), rp ? num(rp.curTotal) : 0);
       o.last = Math.max(get(led[prev], o.id, o.name), get(rollPrev, o.id, o.name), rp ? num(rp.lastTotal) : 0);
       o.vc4Stock = o.cls.VC4 || (rp ? num(rp.stockVc4) : 0);
-      const ld = byId(lastDate, o.id, o.name) || '';
+      const ld = byId(lastDate, o.id, o.name) || ''; o.lastKey = ld;
       o.lastActive = ld || clean((rp && rp.lastActive) || '').replace(/^[^\p{L}\d]+/u, '');
       delete o.top; out.push(classify(o));
     });
@@ -139,6 +140,7 @@ FF.pages = FF.pages || {};
     if (!force && state.rows.length && Date.now() - state.at < 120000) return state.rows;
     state.busy = (async () => {
       state.sourceErrors = {};
+      if (FF.life) await FF.life.ready(4000);
       const [f, g] = await Promise.all([ffRows(), gvRows()]);
       state.rows = [...f, ...g]; state.at = Date.now();
       return state.rows;
@@ -161,10 +163,10 @@ FF.pages = FF.pages || {};
   };
   const TITLES = {
     deg: 'De-growth', 'd.deg': 'Direct · de-growth', 'm.deg': 'TL-managed · de-growth',
-    all: 'Agents with stock', direct: 'Direct agents', managed: 'TL-managed agents', active: 'Active agents', inactive: 'Inactive agents', in1: 'Inactive · this month', in2: 'Inactive · 2 months',
-    'd.active': 'Direct · active', 'd.inactive': 'Direct · inactive', 'd.in1': 'Direct · inactive this month', 'd.in2': 'Direct · inactive 2 months',
-    adirect: 'Actual Direct agents', 'a.deg': 'Actual Direct · de-growth', 'a.active': 'Actual Direct · active', 'a.inactive': 'Actual Direct · inactive', 'a.in1': 'Actual Direct · inactive this month', 'a.in2': 'Actual Direct · inactive 2 months',
-    'm.active': 'TL-managed · active', 'm.inactive': 'TL-managed · inactive', 'm.in1': 'TL-managed · inactive this month', 'm.in2': 'TL-managed · inactive 2 months'
+    all: 'Agents with stock', direct: 'Direct agents', managed: 'TL-managed agents', active: 'Active agents', inactive: 'Inactive agents', in1: 'Inactive · this month', in2: 'Inactive · 2+ months',
+    'd.active': 'Direct · active', 'd.inactive': 'Direct · inactive', 'd.in1': 'Direct · inactive this month', 'd.in2': 'Direct · inactive 2+ months',
+    adirect: 'Actual Direct agents', 'a.deg': 'Actual Direct · de-growth', 'a.active': 'Actual Direct · active', 'a.inactive': 'Actual Direct · inactive', 'a.in1': 'Actual Direct · inactive this month', 'a.in2': 'Actual Direct · inactive 2+ months',
+    'm.active': 'TL-managed · active', 'm.inactive': 'TL-managed · inactive', 'm.in1': 'TL-managed · inactive this month', 'm.in2': 'TL-managed · inactive 2+ months'
   };
   const listFor = (ch, b) => forCh(ch).filter(BUCKETS[b] || BUCKETS.all);
   function tlGroups(ch) {
@@ -190,13 +192,16 @@ FF.pages = FF.pages || {};
 
   // ---- drill lists --------------------------------------------------------------------------------
   const TYPE_LBL = { direct: '🚫 Direct', managed: '🧑‍💼 TL' };
-  const ST_LBL = { active: '🟢 Active', in1: '🟠 Inactive · this month', in2: '🔴 Inactive · 2 months' };
+  /** Exact months for who is inactive, and the last tag's day or month. */
+  const lifeLbl = (r) => (r.status === 'in2' && r.life && r.life.k !== 'on' ? `${r.life.k === 'never' ? '⚪' : '🔴'} ${r.life.short}` : r.status === 'active' && r.life && r.life.k === 'back' ? '🟢 Active · came back' : r.status === 'active' && r.life && r.life.k === 'new' ? '🟢 Active · new' : ST_LBL[r.status]);
+  const lastTxt = (r) => { const L = r.life; if (!L || !L.known) return r.lastActive || '—'; if (L.lastKey) return `${U.labelDateKey ? U.labelDateKey(L.lastKey) : L.lastKey} · ${L.days === 0 ? 'today' : `${L.days} days ago`}`; return L.k === 'idle' && / · last tag/.test(L.text) ? L.text.replace(/^.* · last/, 'Last') : L.k === 'never' ? L.text : L.k === 'idle' ? '—' : r.lastActive || '—'; };
+  const ST_LBL = { active: '🟢 Active', in1: '🟠 Inactive · this month', in2: '🔴 Inactive · 2+ months' };
   function register() {
     if (!FF.kpiDetail || !FF.kpiDetail.registerList || register.done) return;
     register.done = true;
     const e = esc;
-    const cols = [['Ch', (r) => (r.ch === 'gv' ? '🟩 GV' : '🟦 FF')], ['Agent', (r) => `<b>${e(r.name)}</b> <small class="dim">${e(r.id || '')}</small>`], ['TL', (r) => e(r.fk ? `Direct · TL set in Settings${r.tlName && r.tlName !== 'Direct' ? ` (${r.tlName})` : ''}` : r.direct ? 'Direct' : r.tlName || '—')], ['Status', (r) => ST_LBL[r.status]],
-      ['Stock', (r) => fmt(r.stock), 1], ...CLASSES.map((c) => [clsLabel(c), (r) => fmt((r.cls && r.cls[c]) || 0), 1]), ['This month', (r) => fmt(r.cur), 1], ['Last month', (r) => fmt(r.last), 1], ['Last active', (r) => e(r.lastActive || '—')]];
+    const cols = [['Ch', (r) => (r.ch === 'gv' ? '🟩 GV' : '🟦 FF')], ['Agent', (r) => `<b>${e(r.name)}</b> <small class="dim">${e(r.id || '')}</small>`], ['TL', (r) => e(r.fk ? `Direct · TL set in Settings${r.tlName && r.tlName !== 'Direct' ? ` (${r.tlName})` : ''}` : r.direct ? 'Direct' : r.tlName || '—')], ['Status', (r) => lifeLbl(r)],
+      ['Stock', (r) => fmt(r.stock), 1], ...CLASSES.map((c) => [clsLabel(c), (r) => fmt((r.cls && r.cls[c]) || 0), 1]), ['This month', (r) => fmt(r.cur), 1], ['Last month', (r) => fmt(r.last), 1], ['Last active', (r) => e(lastTxt(r))]];
     ['ff', 'gv', 'both'].forEach((ch) => {
       Object.keys(BUCKETS).forEach((b) => {
         FF.kpiDetail.registerList(`aov.${ch}.${b}`, () => {
@@ -242,7 +247,7 @@ FF.pages = FF.pages || {};
       const target = t && Number(t.target) > 0 ? Number(t.target) : null;
       const projection = num(r.proj) || projected(num(r.cur), r.ch);
       const reasons = [];
-      if (r.status === 'in2') reasons.push('No issuance in 2 months');
+      if (r.status === 'in2') reasons.push(r.life && r.life.k === 'idle' ? `No issuance in ${r.life.n}${r.life.more ? '+' : ''} months` : r.life && r.life.k === 'never' ? 'No issuance on record' : 'No issuance in 2 months');
       else if (r.status === 'in1') reasons.push('No issuance this month');
       else if (num(r.cur) > 0 && lowThreshold > 0 && num(r.cur) <= lowThreshold) reasons.push(`Low issuance (≤${lowThreshold} MTD)`);
       if (r.deg) reasons.push('Projected de-growth');
@@ -305,11 +310,11 @@ FF.pages = FF.pages || {};
     if (!s.all.n) return `<div class="aov-card"><h3>${who}</h3><p class="dim">No agent with stock found.</p></div>`;
     const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
     const bar = `<div class="aov-bar" title="Stock split"><span style="width:${pct(s.active.stock, s.all.stock)}%;background:#10b981"></span><span style="width:${pct(s.in1.stock, s.all.stock)}%;background:#f59e0b"></span><span style="width:${pct(s.in2.stock, s.all.stock)}%;background:#ef4444"></span></div><div class="aov-leg">🟢 active ${pct(s.active.stock, s.all.stock)}% · 🟠 inactive this month ${pct(s.in1.stock, s.all.stock)}% · 🔴 inactive 2 months ${pct(s.in2.stock, s.all.stock)}% <b>of stock</b></div>`;
-    const block = (pf, name, nCh) => { const tot = pf === 'd' ? 'direct' : pf === 'a' ? 'adirect' : 'managed'; return `<div class="aov-sec">${name}</div><div class="aov-chips">${chip(nCh, tot, 'Total', s[tot])}${chip(nCh, `${pf}.active`, '🟢 Active', s[`${pf}.active`], 'good')}${chip(nCh, `${pf}.inactive`, '⚪ Inactive', s[`${pf}.inactive`], 'warn')}${chip(nCh, `${pf}.in1`, '🟠 Inactive · this month', s[`${pf}.in1`], 'warn')}${chip(nCh, `${pf}.in2`, '🔴 Inactive · 2 months', s[`${pf}.in2`], 'bad')}${chip(nCh, `${pf}.deg`, '🔻 De-growth', s[`${pf}.deg`], 'warn')}</div>`; };
+    const block = (pf, name, nCh) => { const tot = pf === 'd' ? 'direct' : pf === 'a' ? 'adirect' : 'managed'; return `<div class="aov-sec">${name}</div><div class="aov-chips">${chip(nCh, tot, 'Total', s[tot])}${chip(nCh, `${pf}.active`, '🟢 Active', s[`${pf}.active`], 'good')}${chip(nCh, `${pf}.inactive`, '⚪ Inactive', s[`${pf}.inactive`], 'warn')}${chip(nCh, `${pf}.in1`, '🟠 Inactive · this month', s[`${pf}.in1`], 'warn')}${chip(nCh, `${pf}.in2`, '🔴 Inactive · 2+ months', s[`${pf}.in2`], 'bad')}${chip(nCh, `${pf}.deg`, '🔻 De-growth', s[`${pf}.deg`], 'warn')}</div>`; };
     return `<div class="aov-card"><h3>${who}</h3><div class="aov-sub">${fmt(s.all.n)} agents hold ${fmt(s.all.stock)} tags · inactive agents hold <b>${fmt(s.inactive.stock)}</b> (${pct(s.inactive.stock, s.all.stock)}%)</div>
       <div class="aov-leg" style="margin:-4px 0 6px">📦 Stock by class: ${classLine(forCh(ch))}<br>⚪ Inactive agents' stock: ${classLine(forCh(ch).filter(BUCKETS.inactive))}</div>
       <div class="aov-chips">${chip(ch, 'all', '📦 Agents with stock', s.all)}${chip(ch, 'direct', '🚫 Direct agents', s.direct)}${ch !== 'ff' ? chip(ch, 'adirect', '🚫✅ Actual Direct', s.adirect, '', 'incl. TLs set in Settings') : ''}${chip(ch, 'managed', '🧑‍💼 TL-managed agents', s.managed)}<button type="button" class="aov-chip" ${kp(ch, 'tls')}><small>🧑‍💼 TLs</small><b>${fmt(s.tls.n)}</b><i>${s.tls.n ? `${s.perTl.toFixed(1)} agents / TL` : '—'}</i></button></div>
-      <div class="aov-chips">${chip(ch, 'active', '🟢 Active agents', s.active, 'good')}${chip(ch, 'inactive', '⚪ Inactive agents', s.inactive, 'warn')}${chip(ch, 'in1', '🟠 Inactive · this month', s.in1, 'warn')}${chip(ch, 'in2', '🔴 Inactive · 2 months', s.in2, 'bad')}${chip(ch, 'deg', '🔻 De-growth', s.deg, 'warn')}</div>${bar}
+      <div class="aov-chips">${chip(ch, 'active', '🟢 Active agents', s.active, 'good')}${chip(ch, 'inactive', '⚪ Inactive agents', s.inactive, 'warn')}${chip(ch, 'in1', '🟠 Inactive · this month', s.in1, 'warn')}${chip(ch, 'in2', '🔴 Inactive · 2+ months', s.in2, 'bad')}${chip(ch, 'deg', '🔻 De-growth', s.deg, 'warn')}</div>${bar}
       ${block('d', '🚫 Direct agents', ch)}${ch !== 'ff' ? block('a', '🚫✅ Actual Direct · incl. TLs set in Settings', ch) : ''}${block('m', '🧑‍💼 TL-managed agents', ch)}</div>`;
   }
   function tlTable() {
@@ -355,8 +360,8 @@ FF.pages = FF.pages || {};
   const isAdmin = () => { try { return !!(FF.auth && FF.auth.user && FF.auth.user.role === 'admin'); } catch { return false; } };
   const asg = { links: [], at: 0, busy: false, sel: new Set(), ch: 'both', f: 'in1', type: 'all', q: '', sort: { k: 'stock', d: -1 }, limit: 100, linkId: '', msg: '' };
   const rowKey = (r) => `${r.ch}|${keyOf(r.name)}`;
-  const ASG_FILTERS = [['in1', '🟠 Inactive · this month'], ['in2', '🔴 Inactive · 2 months'], ['deg', '🔻 De-growth'], ['inactive', '⚪ All inactive'], ['active', '🟢 Active'], ['all', '📦 All with stock']];
-  const bucketLabel = (r) => (r.status === 'in1' ? 'Inactive · this month' : r.status === 'in2' ? 'Inactive · 2 months' : r.deg ? 'De-growth' : 'Assigned');
+  const ASG_FILTERS = [['in1', '🟠 Inactive · this month'], ['in2', '🔴 Inactive · 2+ months'], ['deg', '🔻 De-growth'], ['inactive', '⚪ All inactive'], ['active', '🟢 Active'], ['all', '📦 All with stock']];
+  const bucketLabel = (r) => (r.status === 'in1' ? 'Inactive · this month' : r.status === 'in2' ? 'Inactive · 2+ months' : r.deg ? 'De-growth' : 'Assigned');
   async function loadLinks(force) {
     if (!force && asg.links.length && Date.now() - asg.at < 60000) return asg.links;
     const d = await FF.auth.api('/api/personal-links');

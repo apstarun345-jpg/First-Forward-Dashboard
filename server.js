@@ -46,6 +46,7 @@ import path from 'node:path';
 import { en } from './enText.js';
 import * as payoutCore from './payout-core.js';
 import { countsFromApn, gvCounter, personMonths } from './month-counts.js';
+import { buildLife, clipLife, lifeFinder, hadTagsBefore } from './agent-life.js';
 import { createGvTagApi } from './gv-tag-api.js';
 import { describeArrival, arrivalNotification, gvMasterArrival, tollArrival, tollClassCounts } from './data-arrival.js';
 import { stockOutRows, stockOutNotification, eirLateDay, eirLateNotification, newAgentIds, newAgentsNotification } from './data-alerts.js';
@@ -261,7 +262,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip'
 };
-const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'courier-compare.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'reminder-core.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
+const BLOCKED_FILES = new Set(['server.js', 'sheet-guard.js', 'agent-watch.js', 'agent-life.js', 'courier-compare.js', 'mac-wake.js', 'telegram-chat.js', 'telegram-menu.js', 'telegram-more.js', 'robot-ask.js', 'bot-data.js', 'bot-files.js', 'bot-picture.js', 'bot-font.bin', 'work-pattern.js', 'robot-voice.js', 'robot-voice-engine.js', 'hindi-names.js', 'json-pieces.js', 'config-times.js', 'live-sync.js', 'mac-keeper.js', 'mac-pdf.js', 'office-forecast.js', 'bank-file.js', 'tag-track.js', 'visit-log.js', 'req-inbox.js', 'site-copy.js', 'item-history.js', 'reminder-core.js', 'live-mirror.js', 'chassis-closure.js', 'complaints-sheet.js', 'tih-sheet.js', 'background-queue.js', 'boot-runs.js', 'mirror-snapshot.js', 'recovery-monitor.js', 'tag-snapshot-builder.js', 'tag-sync-worker.js', 'nightly-window.js', 'gviz-cache-disk.js', 'gviz-gate.js', 'issuedBarcodes.js', 'address-import.js', 'pin-geo.json', 'sheets-storage.js', 'apps-script-storage.js', 'mailer.js', 'complaints-mail.js', 'tih-mail.js', 'tih-xls.mjs', 'stock-age.js', 'dispatch-ledger.js', 'mapping-stock.js', 'npci-engine.js', 'tag-story.js', 'DEPLOYMENT.md', 'SHEETS_STORAGE.md', 'STORAGE_SETUP.md', 'RECOVERY.md', 'package.json', 'package-lock.json', 'render.yaml', 'README.md', '.env']);
 const robotPushState = new Map(); // 🤖 robot push dedupe / rate (per admin)
 const BLOCKED_DIRS = new Set(['voice-data', 'vendor', 'data', 'dev', 'node_modules', '.git', 'google-apps-script']);
 // /api/health ka version ab package.json se aata hai (pehle yahan hardcoded old string tha).
@@ -8921,7 +8922,7 @@ function robotInsights(rows) {
     if (v >= 10) { let b = 0; for (const [d, n] of a.days) if (d !== last && n > b) b = n; if (b && v > b) rec.push({ a, v, b }); }
     const before = a.cur - (a.days.get(last) || 0); const th2 = [100, 250, 500, 1000, 2000].filter((x) => before < x && a.cur >= x).pop(); if (th2) mile.push({ a, th: th2 });
     if (v) { const ds = [...a.days.keys()].filter((d) => d < last).sort(); const pd = ds[ds.length - 1]; if (pd && (Date.parse(last) - Date.parse(pd)) / 864e5 >= 8) back.push({ a, gap: Math.round((Date.parse(last) - Date.parse(pd)) / 864e5) - 1, v }); }
-    const ds0 = [...a.days.keys()].sort()[0]; if (ds0 && (Date.parse(last) - Date.parse(ds0)) / 864e5 <= 2 && (Date.parse(ds0) - Date.parse(firstDate)) / 864e5 > 20) fresh.push({ a, d: ds0, n: a.cur });
+    const ds0 = [...a.days.keys()].sort()[0]; if (ds0 && (Date.parse(last) - Date.parse(ds0)) / 864e5 <= 2 && (Date.parse(ds0) - Date.parse(firstDate)) / 864e5 > 20 && !lifeOld(a.ch, a.id, a.name, ds0)) fresh.push({ a, d: ds0, n: a.cur });
   }
   if (rec.length) push(`rec:${last}`, `🏅 Record toda: ${rec.sort((x, y) => y.v - x.v)[0].a.name}`, rec.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.v)} (pichla best ${rbFmt(x.b)})`)));
   if (mile.length) push(`mile:${last}`, `💯 Milestone: ${mile.sort((x, y) => y.th - x.th)[0].a.name} crossed ${rbFmt(mile[0].th)}`, mile.slice(0, 5).map((x) => line(x.a, `${rbFmt(x.th)} passed (now ${rbFmt(x.a.cur)})`)));
@@ -11631,7 +11632,17 @@ async function eirRawRows(from, to, opts = {}) {
 // mit jaati hai → pehle har deploy ke baad har agent ki "Full data" list 90 s+ Google se aati thi. Ab boot par sheet se wapas.
 const EIR_SNAP_TAB = 'CACHE_EIRRAW';
 const eirSnap = { savedAt: 0, loadedAt: 0, sig: '', loaded: 0, days: 0, err: '' };
-async function eirRawSnapSave() {
+// 2 Jan — one save at a time: after a start every open profile asked for it, and 20 saves ran together, each with its own ~11 MB copy of the same days
+let eirSnapSavingP = null;
+function eirRawSnapSave() { return (eirSnapSavingP ||= eirRawSnapSaveInner().finally(() => { eirSnapSavingP = null; })); }
+// … and the missing days are filled by one background run per range, however many profiles are open
+const EIR_FILLING = new Map();
+function eirRawFill(from, to) {
+  const k = `${from}|${to}`; if (EIR_FILLING.has(k)) return EIR_FILLING.get(k);
+  const p = eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave()).catch(() => {}).finally(() => EIR_FILLING.delete(k));
+  EIR_FILLING.set(k, p); return p;
+}
+async function eirRawSnapSaveInner() {
   if (!sheetsStore || typeof sheetsStore.call !== 'function') return false;
   // v3.125.815 — the OOM kills came right after "EIR raw snapshot sheet me" at boot (it re-saved what had just been restored: 12 MB base64 + JSON copies on top of ~400 MB).
   //   No save in the first 10 min after start, and only below 360 MB.
@@ -13262,6 +13273,13 @@ async function handleApi(req, res, url) {
       return res.end(buf);
     }
     return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, saved: true, head: MONTH_TAG_HEAD, rows: T.rows, partial: T.partial }), { 'Cache-Control': 'private, no-store' });
+  }
+  // 🧭 v3.125.1128 — who is new, who came back and since when an agent is inactive. Older months only for an admin on the Mac; everyone else gets three months and a mark.
+  if (p === '/api/agent-life' && method === 'GET') {
+    if (!user) throw new HttpError(401, 'Sign in first.');
+    const d = await lifeGet(); if (!d) return sendJson(res, 200, { ok: false }, { 'Cache-Control': 'private, no-store' });
+    const full = SITE_COPY && user.role === 'admin', c = full ? d : lifeClip(d);
+    return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...(full ? {} : { clip: 1 }), ff: c.ff, gv: c.gv }), { 'Cache-Control': 'private, no-store' });
   }
   // 📆 v3.125.1119 — one person's tags per month for months older than the sheets (FF: payout sheet counts, GV: GV API)
   if (p === '/api/month-counts' && method === 'GET') {
@@ -17124,6 +17142,7 @@ async function handleApi(req, res, url) {
   if (SITE_COPY && !keeperSite) keeperSite = { look: () => { const l = syncItems(true); return { items: l.items, requests: (workspaceStore().tagRequests || []).filter(tagReqValid), deleted: tagBackupDeletedIds }; }, apply: (list) => syncApply(list, 'backup') };
   /** The live site's side of the exchange. A change is taken only if the item is still what the copy saw (`was`). */
   async function syncAnswer(x) {
+    if (x.step === 'life') return { v: 1, life: lifeTake(x.life) ? 1 : 0 };
     if (x.step === 'visits') { if (x.voice && robotVoiceFar) robotVoiceFar.heard(x.voice.link, x.voice.state); if (!storageOpen.notify.ready) return { v: 1 }; if (visitLog().merge(x.rows)) visitSave(); return { v: 1, ...(Array.isArray(x.reqs) && Date.now() - inboxState.bootAt > 7 * 60e3 ? { reqs: answerFor(workspaceStore().tagRequests, x.reqs, tagBackupDeletedIds) } : {}), visits: visitLog().mine((Number(x.after) || 0) - 5 * 60e3).slice(-500) }; }
     if (!addressBookRuntime.sheet && !addressBookRuntime.promise) addressBookMap(!!addressBookRuntime.map).catch(() => {});
     if (!globalThis.__syncTih) { try { globalThis.__syncTih = !!await tihSvc.ensure(); } catch { /* left out */ } }
@@ -17438,7 +17457,7 @@ async function handleApi(req, res, url) {
     requireAdmin(user);
     const force = url.searchParams.get('fresh') === '1';
     if (force || !journeyMemo.data || Date.now() - journeyMemo.at > 20 * 60e3) {
-      journeyMemo.p ||= (async () => { const rows = await robotEirRows(); const reqs = guardRequests(), got = requestParcels(reqs); journeyMemo.data = newAgentJourney(rows, reqs, got.map, (db.notify.watch || {}).awbSeen || {}, dateKeyNow()); journeyMemo.at = Date.now(); })().finally(() => { journeyMemo.p = null; });
+      journeyMemo.p ||= (async () => { const rows = await robotEirRows(); const reqs = guardRequests(), got = requestParcels(reqs); await lifeGet().catch(() => null); journeyMemo.data = newAgentJourney(rows, reqs, got.map, (db.notify.watch || {}).awbSeen || {}, dateKeyNow(), lifeOld); journeyMemo.at = Date.now(); })().finally(() => { journeyMemo.p = null; });
       try { await journeyMemo.p; } catch (e) { if (!journeyMemo.data) throw new HttpError(503, 'The issuance sheet could not be read just now. Try again in a minute.'); }
     }
     return sendJson(res, 200, { ok: true, at: journeyMemo.at, ...journeyMemo.data }, { 'Cache-Control': 'no-store' });
@@ -17890,7 +17909,7 @@ async function handleApi(req, res, url) {
           if (t && !(t.errors && t.errors.length)) return finish({ ok: true, rows: [...t.rows, ...f.rows], cachedDays: f.cachedDays, fetchedDays: 1, missingDays: 0, partial: false, errors: [], ms: Date.now() - t0 });
         }
       }
-      if (f.missingDays && !gvizCooldownActive()) eirRawRows(from, to, { noCollect: true, parallel: 1, spanDays: 8 }).then(() => eirRawSnapSave().catch(() => {})).catch(() => {});   // remaining days filled in the background
+      if (f.missingDays && !gvizCooldownActive()) eirRawFill(from, to);   // remaining days filled in the background
       return finish({ ok: true, rows: f.rows, cachedDays: f.cachedDays, fetchedDays: 0, missingDays: f.missingDays, partial: f.missingDays > 0, errors: [], ms: Date.now() - t0 });
       } catch (err) { EIR_FAST_INFLIGHT.delete(memoKey); doneBody(JSON.stringify({ ok: false, rows: [], partial: true, missingDays: 1, error: String((err && err.message) || err).slice(0, 200) })); throw err; }
     }
@@ -24569,6 +24588,65 @@ async function monthBookTick() {
   } finally { monthBook.busy = false; }
 }
 if (SITE_COPY) { const first = Number(process.env.MONTH_COUNTS_FIRST_MS) || 150e3, gap = Number(process.env.MONTH_COUNTS_GAP_MS) || 30e3; setTimeout(() => { monthBookTick().catch(() => {}); setInterval(() => { monthBookTick().catch(() => {}); }, gap).unref?.(); }, first).unref?.(); }
+// 🧭 v3.125.1128 — new / came back / inactive for how long (agent-life.js). The Mac builds it from the month counts and the tag archive and sends the live site
+//    a short copy: the last three months, and for anything older only a mark that there was something.
+const LIFE_DAYS_FILE = path.join(DATA_DIR, 'agent-days.json.gz'), LIFE_TAB = 'CACHE_LIFE';
+const agentLife = { d: null, sig: '', at: 0, busy: null, days: null, sent: '', sentAt: 0, loaded: false };
+const lifeYm = () => dateKeyNow().slice(0, 7);
+/** One month of the tag archive → one line per agent with the last day. */
+async function lifeDaysOf(key) {
+  const [ch] = key.split('-'), d = await rawArchLoad(key); if (!d || !d.rows.length) return [];
+  const at = (...re) => { for (const x of re) { const i = d.cols.findIndex((h) => x.test(String(h).trim())); if (i >= 0) return i; } return -1; }, g = (r, i) => (i < 0 || r[i] == null ? '' : String(r[i]).trim());
+  const C = ch === 'ff' ? { d: at(/^ISSUE_DATE$/i), a: at(/^TAG_ISSUING_AGENT_ID$/i), a2: at(/^TAG_ISSUING_AGENT_LEGACY_ID$/i), n: at(/^TAG_ISSUING_AGENT_NAME$/i), t: at(/^TL ID$/i), tn: at(/^TL Name FF$/i, /^TL Name$/i), m: at(/^Master ID$/i) }
+    : { d: at(/^ISSUE_DATE$/i, /^Date$/i), a: at(/^AGENT_ID$/i, /^unique_id$/i), a2: -1, n: at(/^AGENT_NAME$/i), t: at(/^TL_ID$/i, /^supervisor_agent_id$/i), tn: at(/^TL_NAME$/i, /^supervisor_name$/i), m: -1 };
+  if (C.d < 0 || C.a < 0) return [];
+  const gvId = String(((db.settings || {}).eir || {}).gvMasterId || '5845036'), ym = key.slice(3), M = new Map();
+  for (let k = 0; k < d.rows.length; k++) {
+    const r = d.rows[k]; if (k && k % 4000 === 0) await new Promise((ok) => setImmediate(ok));
+    if (ch === 'ff' && (g(r, C.m).replace(/\.0+$/, '') === gvId)) continue;
+    const day = g(r, C.d).slice(0, 10); if (!day.startsWith(ym)) continue;
+    const a = g(r, C.a), t = g(r, C.t), id = `${a}|${t}|${a ? '' : g(r, C.n)}`; let o = M.get(id);
+    if (!o) M.set(id, o = { i: [...new Set([a, g(r, C.a2)].filter(Boolean))], n: g(r, C.n), t, tn: g(r, C.tn), d: '' });
+    if (day > o.d) o.d = day;
+  }
+  return [...M.values()];
+}
+async function lifeBuild() {
+  await monthBookLoad(); const idx = await rawArchIndex(), keys = Object.keys(idx).filter((k) => /^(ff|gv)-\d{4}-\d{2}$/.test(k)).sort();
+  const sigOf = (k) => `${idx[k].n || 0}|${idx[k].at || ''}`, sig = [...keys.map((k) => `${k}:${sigOf(k)}`), ...['ff', 'gv'].flatMap((c) => Object.entries(monthBook.d[c]).filter(([, m]) => m && m.rows).map(([y, m]) => `${c}${y}:${m.at}`))].join();
+  if (agentLife.d && agentLife.sig === sig) return agentLife.d;
+  if (!agentLife.days) agentLife.days = (await gzJsonRead(LIFE_DAYS_FILE)) || {};
+  let touched = false; const D = agentLife.days;
+  for (const k of keys) if (!D[k] || D[k].sig !== sigOf(k)) { D[k] = { sig: sigOf(k), rows: await lifeDaysOf(k) }; touched = true; }
+  if (touched) await gzJsonWrite(LIFE_DAYS_FILE, D).catch(() => {});
+  const one = (c) => { const M = {}; for (const [y, m] of Object.entries(monthBook.d[c])) if (m && m.rows && !m.none) (M[y] ||= []).push(m); for (const k of Object.keys(D)) if (k.startsWith(`${c}-`) && D[k].rows.length) (M[k.slice(3)] ||= []).push(D[k]); return buildLife(M); };
+  const d = { ff: one('ff'), gv: one('gv') }; if (!d.ff.a.length && !d.gv.a.length) return agentLife.d;
+  Object.assign(agentLife, { d, sig, at: Date.now() }); console.log(`🧭 agent life: FF ${d.ff.a.length} agents since ${d.ff.from} · GV ${d.gv.a.length} since ${d.gv.from}`); return d;
+}
+async function lifeGet() {
+  if (SITE_COPY) { if (agentLife.d && Date.now() - agentLife.at < 10 * 60e3) return agentLife.d; agentLife.busy ||= lifeBuild().then((d) => { agentLife.at = Date.now(); return d; }).catch((e) => { console.warn('🧭 agent life:', String((e && e.message) || e).slice(0, 140)); return agentLife.d; }).finally(() => { agentLife.busy = null; }); return agentLife.d || agentLife.busy; }
+  if (!agentLife.loaded && !agentLife.d) { agentLife.busy ||= durLoad(LIFE_TAB, 'life').then((r) => { agentLife.loaded = true; if (!agentLife.d && r && r.obj && r.obj.ff && r.obj.gv) agentLife.d = r.obj; }).catch(() => {}).finally(() => { agentLife.busy = null; }); await agentLife.busy; }
+  return agentLife.d;
+}
+const lifeClip = (d) => ({ ff: clipLife(d.ff, lifeYm()), gv: clipLife(d.gv, lifeYm()) });
+/** Live site: the short copy from the Mac. */
+function lifeTake(x) {
+  const ok = (L) => L && Array.isArray(L.yms) && L.yms.length <= 4 && Array.isArray(L.a) && Array.isArray(L.t) && L.a.length + L.t.length < 30000; if (SITE_COPY || !x || !ok(x.ff) || !ok(x.gv)) return false;
+  agentLife.d = lifeClip(x); agentLife.loaded = true; agentLife.finder = null; durSave(LIFE_TAB, 'life', agentLife.d, { at: Date.now() }).catch(() => {}); return true;
+}
+/** Mac: sent when it has changed, at most every 30 min. */
+async function lifeSend() {
+  const d = await lifeGet(), store = monthStore(); if (!d || !store || Date.now() - agentLife.sentAt < 30 * 60e3 || (process.env.RENDER_SLEEP !== '0' && renderNight())) return;
+  const c = lifeClip(d), h = crypto.createHash('sha1').update(JSON.stringify(c)).digest('hex'); if (h === agentLife.sent) return; agentLife.sentAt = Date.now();
+  const o = await store.call('sendtolive', { requests: [{ kind: 'sync', step: 'life', life: c }] }, { attempts: 1, timeoutMs: 75e3 });
+  if (o && o.sync && o.sync.life === 1) { agentLife.sent = h; console.log(`🧭 agent life sent to the live site: ${c.ff.a.length + c.gv.a.length} agents`); }
+}
+if (SITE_COPY) { const go = () => { lifeGet().then(() => lifeSend()).catch(() => { agentLife.sentAt = Date.now() - 25 * 60e3; }); }; setTimeout(() => { go(); setInterval(go, 5 * 60e3).unref?.(); }, Number(process.env.LIFE_FIRST_MS) || 200e3).unref?.(); }
+/** (ch, id, name, day) → did this agent have tags in a month before that day's month? null = not known (answers from what is in memory). */
+function lifeOld(ch, id, name, day) {
+  const d = agentLife.d; if (!d) return null; if (!agentLife.finder || agentLife.finder.d !== d) agentLife.finder = { d, ff: lifeFinder(d.ff), gv: lifeFinder(d.gv) };
+  const c = ch === 'gv' ? 'gv' : 'ff'; return hadTagsBefore(d[c], agentLife.finder[c](id, name), String(day || dateKeyNow()).slice(0, 7));
+}
 async function eirArchiveRead(ym) { try { const buf = await fs.readFile(path.join(EIR_ARCH_DIR, `${ym}.json.gz`)); return JSON.parse(zlib.gunzipSync(buf).toString('utf8')); } catch { return null; } }
 async function eirArchiveIndex() {
   if (eirArchMemo.index) return eirArchMemo.index;

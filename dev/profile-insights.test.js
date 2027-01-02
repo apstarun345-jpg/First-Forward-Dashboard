@@ -71,7 +71,7 @@ test('day-wise series, class split and run-rate', () => {
 
 test('html: boxes, top-10 and chart render; tooltip lists class split', () => {
   const h = PI.html(pr());
-  for (const t of ['Total agents', 'Inactive 2+ months', 'High growth', 'Top 10 agents by class', 'pi-svg', 'Day-wise issuance']) assert.ok(h.includes(t), t);
+  for (const t of ['Total agents', 'Inactive 3+ months', 'High growth', 'Top 10 agents by class', 'pi-svg', 'Day-wise issuance']) assert.ok(h.includes(t), t);
   const an = PI.analyze(pr());
   const tip = PI._tipHtml(an, an.days[0]);
   assert.match(tip, /VC4/); assert.match(tip, /VC20/); assert.match(tip, /VC5\+/); assert.match(tip, /\/day/);

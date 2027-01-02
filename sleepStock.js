@@ -35,7 +35,7 @@
     if (!FF.xlsx) await FF.lazy.inject('xlsx'); const l = list(), G = groups(l);
     FF.xlsx.download(`sleeping-stock-${U.stamp()}.xlsx`, [
       { name: 'By TL', header: ['Channel', 'TL', 'Agents', 'Tags', ...CLS.map(lab)], rows: G.map((g) => { const s = Object.fromEntries(split(g.rows)); return [g.ch.toUpperCase(), g.name, g.rows.length, g.stock, ...CLS.map((c) => s[c] || 0)]; }) },
-      { name: 'Agents', header: ['Channel', 'TL', 'Agent', 'ID', ...(canMob() ? ['Mobile'] : []), 'Tags', ...CLS.map(lab), 'Last month', 'Last issued', 'Status'], rows: G.flatMap((g) => g.rows.map((r) => [g.ch.toUpperCase(), g.name, r.name, r.id || '', ...(canMob() ? [mob(r)] : []), r.stock, ...CLS.map((c) => (r.cls && r.cls[c]) || 0), r.last, r.lastActive || '', r.status === 'in1' ? 'Stopped this month' : 'None in 2 months'])) }]);
+      { name: 'Agents', header: ['Channel', 'TL', 'Agent', 'ID', ...(canMob() ? ['Mobile'] : []), 'Tags', ...CLS.map(lab), 'Last month', 'Last issued', 'Status'], rows: G.flatMap((g) => g.rows.map((r) => [g.ch.toUpperCase(), g.name, r.name, r.id || '', ...(canMob() ? [mob(r)] : []), r.stock, ...CLS.map((c) => (r.cls && r.cls[c]) || 0), r.last, (r.life && r.life.lastKey) || r.lastActive || '', r.life && r.life.n > 1 ? r.life.short : r.status === 'in1' ? 'Stopped this month' : 'None in 2 months'])) }]);
   }
   function bind() {
     if (bound) return; bound = true;

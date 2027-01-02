@@ -851,7 +851,7 @@ window.FF = window.FF || {};
       }
       let perf = '';
       if (o.curTotal === 0) perf = o.lastTotal > 0 ? '🔴 Inactive In Current Month' : '🔴 Inactive 2+ Months';
-      else if (!o.lastTotal) perf = '🚀 High Growth';
+      else if (!o.lastTotal) perf = FF.life && FF.life.status('gv', { id: o.agentId, name: o.agentName }, { cur: o.curTotal, last: 0 }).k === 'back' ? '🔄 Came back' : '🆕 New';   // v3.125.1128 — nothing last month is not "high growth"
       else { const r = expected / o.lastTotal; perf = r < 0.5 ? '🔻 High De-Growth' : r < 0.8 ? ' De-Growth' : r < 1 ? '🟡 Slight Low' : r <= 1.2 ? '🟢 Growth' : '🚀 High Growth'; }
       const growth = o.lastTotal ? Math.round(((expected / o.lastTotal) - 1) * 100) : null;
       rows.push({

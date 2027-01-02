@@ -90,7 +90,7 @@ FF.pages = FF.pages || {};
         return list[0][0];
       };
       const firstYm = active[0];
-      const isNew = firstYm >= cutoff && firstYm > minYm;
+      const isNew = firstYm >= cutoff && firstYm > minYm && !(FF.life && FF.life.isOld(ch, { id: a.id, name: a.name }, firstYm) === true);   // v3.125.1128 — tags in an older saved month: came back, not new
       let ev = null;
       for (let i = 1; i < active.length; i++) {
         const from = tlOfMonth(active[i - 1]), to = tlOfMonth(active[i]);
@@ -122,6 +122,7 @@ FF.pages = FF.pages || {};
   collect.clear = () => collectCache.clear();
   async function collectRaw(months) {
     const out = { ff: null, gv: null, errors: [] };
+    if (FF.life) await FF.life.ready(4000);
     try {
       if (FF.store && FF.store.need) {
         const rows = await FF.store.need('agents');
