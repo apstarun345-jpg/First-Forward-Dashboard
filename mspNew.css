@@ -472,5 +472,5 @@ html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb-res.no { background: #3b
 .msp-fact { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; text-transform: none; letter-spacing: 0; }
 .msp-fact.good { background: #dcfce7; color: #166534; } .msp-fact.warn { background: #fef3c7; color: #92400e; } .msp-fact.bad { background: #fee2e2; color: #991b1b; }
 html[data-theme='dark'] .msp-fact { background: rgba(148, 163, 184, .15); color: #e2e8f0; }
-/* v3.125.1133 — the team boxes show their whole name (they were cut to "Ina…") */
+/* v3.125.1136 — the team boxes show their whole name (they were cut to "Ina…") */
 .msp-seg-ag { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } .msp-seg-a small { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.25; }

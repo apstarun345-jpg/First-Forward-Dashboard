@@ -1266,7 +1266,32 @@ FF.pages = FF.pages || {};
     };
     return one('FF', 'ff', f.agentName, f.agentId) + one('GV', 'gv', g.agentName || g.gvName, g.agentId || g.gvId);
   };
-  const headExtra = (t) => whereBadge(t, ' tg-where-lg') + holdersHtml(t);
+  /** v3.125.1133 — kis stock sheet me hai: FF StockDataa (agent ya office) · GV Tag Assignment. Issued rows stock nahi ginte. */
+  const OFFICE_ID = () => clean((FF.config && FF.config.eir && FF.config.eir.gvMasterId) || '5845036');
+  const OFFICE_NAME = 'APNA PAYEMENT';
+  function stockSheets(t) {
+    const f = (t.ff || []).find((r) => r && !r.issued && r.source === 'StockDataa') || null;
+    const g = (t.gv || []).find((r) => r && !r.issued && r.source === 'Tag Assignment') || null;
+    const fAgent = f && (realName(f.agentName) || realName(f.agentId)) ? true : false;
+    const gAgent = g && (realName(g.agentName) || realName(g.agentId) || realName(g.gvName) || realName(g.gvId)) ? true : false;
+    const ff = f ? { in: true, office: !fAgent, id: fAgent ? clean(f.agentId) : OFFICE_ID(), name: fAgent ? (realName(f.agentName) || clean(f.agentId)) : OFFICE_NAME, tl: fAgent ? tlText(f.tlName, 'ff') : '', cls: clean(f.cls), at: clean(f.allocated) } : { in: false };
+    const gv = g ? { in: true, office: !gAgent, id: gAgent ? (realName(g.agentId) || realName(g.gvId)) : '', name: gAgent ? (realName(g.agentName) || realName(g.gvName) || clean(g.agentId)) : 'Not Assigned', tl: gAgent ? tlText(g.tlName, 'gv') : '', cls: clean(g.cls), at: clean(g.allocated) } : { in: false };
+    const key = ff.in && gv.in ? 'both' : ff.in ? 'ff' : gv.in ? 'gv' : 'none';
+    const label = { both: 'FF + GV dono stock me', ff: 'Sirf FF StockDataa me', gv: 'Sirf GV Tag Assignment me', none: 'Kisi stock sheet me nahi' }[key];
+    return { ff, gv, key, label };
+  }
+  const SVG_OK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
+  const SVG_NO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+  const sheetsChip = (t) => { const s = stockSheets(t); return `<span class="tg-where ms-st-chip ms-st-${s.key}">${s.key === 'none' ? SVG_NO : SVG_OK}${esc(s.label)}</span>`; };
+  const yesNo = (v) => `<span class="ms-yn ${v ? 'y' : 'n'}">${v ? 'Yes' : 'No'}</span>`;
+  function stockCardsHtml(t) {
+    const s = stockSheets(t);
+    const cp = (v, what) => (v ? `<button type="button" class="cp-btn" data-copy="${esc(v)}" title="Copy ${what}" aria-label="Copy ${what}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>` : '');
+    const field = (lbl, val, mono, copy) => `<div class="ms-sc-f"><small>${esc(lbl)}</small><div class="ms-sc-v"><b class="${mono ? 'mono' : ''}">${val ? esc(val) : '<span class="dim">—</span>'}</b>${copy ? cp(val, lbl) : ''}</div></div>`;
+    const card = (side, title, sheet, x) => `<div class="ms-sc ms-sc-${side}${x.in ? '' : ' off'}"><div class="ms-sc-h"><span class="ms-sc-tag">${side.toUpperCase()}</span><b>${esc(title)}</b><span class="ms-sc-sub">${esc(sheet)}</span><span class="ms-yn-pill ${x.in ? 'y' : 'n'}">${x.in ? SVG_OK + 'Sheet me hai' : SVG_NO + 'Sheet me nahi'}</span></div>${x.in ? `<div class="ms-sc-g">${field(side === 'ff' ? 'Holder ID' : 'Agent ID', x.id, true, true)}${field(side === 'ff' ? 'Holder name' : 'Agent name', x.name, false, true)}${field('TL', x.tl || (x.office ? (side === 'ff' ? 'Office' : 'Not Assigned') : ''), false, false)}<div class="ms-sc-f"><small>Kahan</small><span class="ms-where-pill ${x.office ? 'off' : 'ag'}">${x.office ? 'Office stock' : 'Agent ke paas'}</span></div></div><div class="ms-sc-foot dim">Class ${esc(x.cls || '—')}${x.at ? ` · allocated ${esc(x.at)}` : ''}</div>` : `<div class="ms-sc-empty dim">Ye barcode ${esc(sheet)} me nahi mila</div>`}</div>`;
+    return `<div class="ms-sc-wrap">${card('ff', 'First Forward', 'StockDataa', s.ff)}${card('gv', 'GV Partner', 'Tag Assignment', s.gv)}</div>`;
+  }
+  const headExtra = (t) => sheetsChip(t) + whereBadge(t, ' tg-where-lg') + holdersHtml(t);
   function tagStatus(t) {
     const f = t.ff[0], g = t.gv[0];
     // Holder = agent / GV naam with tag assign hai. Dono me koi holder nahi → 🏢 OFFICE STOCK.
@@ -1538,15 +1563,18 @@ FF.pages = FF.pages || {};
     if (res.tags.length) {
       const bcTid = res.tags.slice(0, 60).map((t) => { const f = t.ff[0] || {}, g = t.gv[0] || {}; return `${U.barcode(t.key)}\t${(f.tagId || g.tagId) || ''}`; }).join('\n');
       parts.push(`<section class="ms-section"><h3>🏷️ Tags / barcodes <span class="dim small">${U.fmt(res.tags.length)} match</span> <button type="button" class="cp-btn" data-copy="${esc(bcTid)}" title="Copy barcode + Tag ID" aria-label="Copy barcode and Tag ID">📋 Copy barcode + Tag ID</button></h3>
-        <div class="table-wrap tg-wrap"><table class="tbl compact tg-tbl"><thead><tr><th>Barcode / serial</th><th>Tag ID</th><th>FF holder</th><th>FF TL</th><th>FF mapping</th><th>GV holder</th><th>GV TL</th><th>GV unique</th><th>GV mapping</th><th>Class</th><th>Allocated / Issued</th><th>Issued details</th><th>Dispatch date</th><th>Dispatched to</th></tr></thead><tbody>
+        ${res.tags.length === 1 ? stockCardsHtml(res.tags[0]) : ''}
+        <div class="table-wrap tg-wrap"><table class="tbl compact tg-tbl"><thead><tr><th>Barcode / serial</th><th>Tag ID</th><th class="ms-th-ff">In StockDataa</th><th class="ms-th-ff">FF holder</th><th class="ms-th-ff">FF TL</th><th class="ms-th-ff">FF mapping</th><th class="ms-th-gv">In GV stock</th><th class="ms-th-gv">GV holder</th><th class="ms-th-gv">GV TL</th><th class="ms-th-gv">GV unique</th><th class="ms-th-gv">GV mapping</th><th>Class</th><th>Allocated / Issued</th><th>Issued details</th><th>Dispatch date</th><th>Dispatched to</th></tr></thead><tbody>
         ${res.tags.slice(0, 60).map((t) => {
         const f = t.ff[0] || {}, g = t.gv[0] || {};
-        const st = tagStatus(t);
+        const st = tagStatus(t), ss = stockSheets(t);
         const dash = (v) => { const x = realName(v); return x ? esc(x) : '<span class="dim">—</span>'; };
         const rowCls = st.office ? 'tg-office' : (st.ff.tone === 'green' || st.gv.tone === 'green') ? 'tg-mapped' : 'tg-stock';
         return `<tr class="${rowCls}"><td class="tg-bar"><b>${esc(U.barcode(t.key))}</b></td><td class="tg-tid">${esc((f.tagId || g.tagId) || '—')}</td>
-            <td>${dash(f.agentName)}${realName(f.agentId) ? `<small>${esc(f.agentId)}</small>` : ''}</td><td>${dash(tlText(f.tlName, 'ff'))}</td>
-            <td><span class="badge ${st.ff.tone}">${esc(st.ff.text)}</span></td>
+            <td>${yesNo(ss.ff.in)}</td>
+            <td>${ss.ff.in && ss.ff.office ? `<b>${esc(ss.ff.name)}</b><small>${esc(ss.ff.id)} · Office</small>` : `${dash(f.agentName)}${realName(f.agentId) ? `<small>${esc(f.agentId)}</small>` : ''}`}</td><td>${dash(tlText(f.tlName, 'ff'))}</td>
+            <td>${ss.ff.in && ss.ff.office ? '<span class="badge ms-off">Office stock</span>' : `<span class="badge ${st.ff.tone}">${esc(st.ff.text)}</span>`}</td>
+            <td>${yesNo(ss.gv.in)}</td>
             <td>${dash(g.agentName)}${realName(g.agentId) ? `<small>${esc(g.agentId)}</small>` : ''}</td><td>${dash(tlText(g.tlName, 'gv'))}</td>
             <td>${dash(g.gvName)}${realName(g.gvId) ? `<small>${esc(g.gvId)}</small>` : ''}</td><td><span class="badge ${st.gv.tone}">${esc(st.gv.text)}</span></td>
             <td><span class="tg-cls">${esc(f.cls || g.cls || '—')}</span></td><td class="tg-nowrap">${esc(f.allocated || g.allocated || '—')}</td><td class="tg-nowrap">${issuedDetail(f, g)}</td>${dispCellsHtml(t.key)}</tr>`;
@@ -1588,7 +1616,7 @@ FF.pages = FF.pages || {};
     const paint = () => {
       body.innerHTML = resultsHtml(res);
       try { const ttl = wrap.querySelector('[data-ms-title]');
-      if (ttl) { Array.prototype.slice.call(ttl.querySelectorAll('.tg-where,.tg-holder')).forEach((x) => x.remove()); if (res.tags && res.tags.length === 1) ttl.insertAdjacentHTML('beforeend', headExtra(res.tags[0])); } } catch { /* title badge optional */ }
+      if (ttl) { Array.prototype.slice.call(ttl.querySelectorAll('.tg-where,.tg-holder,.ms-st-chip')).forEach((x) => x.remove()); if (res.tags && res.tags.length === 1) ttl.insertAdjacentHTML('beforeend', headExtra(res.tags[0])); } } catch { /* title badge optional */ }
       const status = wrap.querySelector('[data-ms-result-state]');
       if (status) status.textContent = `${U.fmt(res.matched)} match · ${res.livePending ? 'barcode live search…' : res.liveFailed ? 'lookup incomplete — retry' : 'search complete ✓'}`;
       if (FF.app && FF.app.enhanceTables) FF.app.enhanceTables(wrap);
@@ -1622,13 +1650,13 @@ FF.pages = FF.pages || {};
       if (csv) {
         if ((res.tags || []).length) { try { await loadDispatch(res.tags.map((t) => t.key)); } catch { /* CSV bina dispatch columns ke bhi chalegi */ } }
         const rows = [];
-        res.tags.forEach((tt) => { const f = tt.ff[0] || {}, g = tt.gv[0] || {}; const st = tagStatus(tt); const d = dispText(dispCache.get(bcKey(tt.key))); rows.push(['Tag', U.barcode(tt.key), f.agentName || '', f.tlName || '', g.agentName || '', g.tlName || '', g.gvName || '', f.cls || g.cls || '', st.t, f.allocated || g.allocated || '', 1, d.date === '—' ? '' : d.date, d.name === '—' ? '' : d.name]); });
+        res.tags.forEach((tt) => { const f = tt.ff[0] || {}, g = tt.gv[0] || {}; const st = tagStatus(tt); const d = dispText(dispCache.get(bcKey(tt.key))); rows.push(['Tag', U.barcode(tt.key), f.agentName || '', f.tlName || '', g.agentName || '', g.tlName || '', g.gvName || '', f.cls || g.cls || '', st.t, f.allocated || g.allocated || '', 1, d.date === '—' ? '' : d.date, d.name === '—' ? '' : d.name, (() => { const ss = stockSheets(tt); return ss.label; })(), (() => { const ss = stockSheets(tt); return ss.ff.in ? `${ss.ff.id} · ${ss.ff.name}${ss.ff.office ? ' (office)' : ''}` : ''; })()]); });
         res.people.forEach((p) => rows.push(['Person', p.name, KIND_LABEL[p.kind] || p.kind, [...p.tlSet].join(' / '), p.sub || '', '', '', [...p.classMap.keys()].join(' '), '', p.last || '', p.bars.size || p.n || 0, '', '']));
         res.ids.forEach((v) => rows.push(['ID', v.id, v.name || '', KIND_LABEL[v.kind] || v.kind, v.tl || '', '', '', '', '', '', 1, '', '']));
         const totCount = U.sum(rows, (r) => Number(r[10]) || 0);
         rows.push(['Grand Total', `${rows.length} matches`, '', '', '', '', '', '', '', '', totCount, '', '']);
         U.downloadCsv(`master-search-${U.slug(res.q || 'results')}-${U.stamp()}.csv`,
-          ['Type', 'Key / Name', 'FF or Agent', 'TL / Role', 'GV holder / ID', 'GV TL', 'GV unique', 'Class', 'Status', 'Allocated / Last', 'Count', 'Dispatch date', 'Dispatched to'], rows);
+          ['Type', 'Key / Name', 'FF or Agent', 'TL / Role', 'GV holder / ID', 'GV TL', 'GV unique', 'Class', 'Status', 'Allocated / Last', 'Count', 'Dispatch date', 'Dispatched to', 'Stock sheets', 'StockDataa holder'], rows);
         return;
       }
       const pdfBtn = e.target.closest('[data-ms-pdf]');
