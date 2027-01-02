@@ -2582,7 +2582,9 @@ FF.pages = FF.pages || {};
           }));
         };
         const one = (title, items, sub) => `<section class="card gs-card"><div class="card-head"><h3>${title}</h3><span class="dim small">click = rows</span></div><div class="card-body">${items.length ? C.donut({ items, size: 150, subtitle: sub }) : '<div class="empty">No data</div>'}</div></section>`;
-        return `<div class="gs-grid3 msp-donuts${l2d ? ' msp-d4' : ''}">${l2d ? one(`🗓️ Month before last · ${esc(ymLabel(l2d.ym2))}`, mkL2(), 'tags') : ''}${one(`📅 Last month${mm.last ? ` · ${esc(mm.last)}` : ''}`, mk('last', 'month', mm.last, 'Last month'), 'tags')}${one(`🏷️ This month${mm.cur ? ` · ${esc(mm.cur)}` : ''}`, mk('cur', 'mtd', mm.cur, 'This month'), 'tags')}${one('📦 Stock in hand', mk('stock', 'stock', '', 'Stock in hand'), 'in stock')}</div>`;
+        // v3.125.1119 — in month order: this month · last month · the month before · stock
+        const sm = (ym) => { const { y, m } = U.ymParts(ym); return `${new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short' }).slice(0, 3)} ${y}`; };
+        return `<div class="gs-grid3 msp-donuts${l2d ? ' msp-d4' : ''}">${one(`🏷️ This month${mm.cur ? ` · ${esc(sm(mm.cur))}` : ''}`, mk('cur', 'mtd', mm.cur, 'This month'), 'tags')}${one(`📅 Last month${mm.last ? ` · ${esc(sm(mm.last))}` : ''}`, mk('last', 'month', mm.last, 'Last month'), 'tags')}${l2d ? one(`🗓️ Before last · ${esc(sm(l2d.ym2))}`, mkL2(), 'tags') : ''}${one('📦 Stock in hand', mk('stock', 'stock', '', 'Stock in hand'), 'in stock')}</div>`;
       })();
       // v3.125.186 — Direct agent ka koi TL nahi: pehle yahan saare "Direct" agents ka joda hua stock (jaise 617) "Stock under the TL" ban kar dikhta tha
       const tsOk = !!(ts && ts.has && !pr.direct);
@@ -3911,13 +3913,13 @@ FF.pages = FF.pages || {};
     const chip = (cls, k, v) => `<span class="msp-iss-chip ${cls}"><i>${k}</i><b>${U.fmt(v)}</b></span>`;
     body.innerHTML = `<div class="msp-iss-head"><div class="msp-iss-tabs">${tabs}</div><div class="msp-iss-chips">${chip('vc4', 'VC4', sum('vc4'))}${chip('vc20', 'VC20', sum('vc20'))}${chip('vc5p', 'VC5+', sum('vc5p'))}${chip('rep', '🔁 Replace', sum('rep'))}${chip('chs', '🔧 Chassis', sum('chs'))}${chip('tot', `Total · ${active} days`, sum('total'))}</div></div>
       ${rrTable}
-      ${sum('total') ? chart : `<div class="dim small" style="padding:18px 4px">No issuance in ${esc(mName(ym))} ${y}.</div>`}
-      ${issYearHtml(rows, last12, ym, mName)}`;
+      ${sum('total') ? chart : `<div class="dim small" style="padding:18px 4px">${monCover(ym, monOldest(sc.ch)) ? `The day by day rows of ${esc(mName(ym))} ${y} are no longer on the site. Its total is in Issuance by month and in the bars below.` : `No issuance in ${esc(mName(ym))} ${y}.`}</div>`}
+      ${issYearHtml(rows, last12, ym, mName, histFor(sc, rows, () => { if (box.isConnected) { try { issRender(box); } catch { /* next repaint */ } } }), monOldest(sc.ch))}`;
     void m;
   }
   /** 🗄️ v3.125.1114/1115 — the person's last 12 months: bars split by class (VC4 · VC20 · VC5+), tap a month to open it above.
    *  Under it: replacement rate, commercial share then → now, first tag, best month and the longest gap without a sale. */
-  function issYearHtml(rows, last12, on, mName) {
+  function issYearHtml(rows, last12, on, mName, H, from) {
     const M = {}; for (const k of last12) M[k] = { t: 0, vc4: 0, vc20: 0, vc5: 0, rep: 0 };
     const all = { t: 0, rep: 0 }, days = new Set(); let first = '', bestK = '';
     for (const r of rows) {
@@ -3928,6 +3930,8 @@ FF.pages = FF.pages || {};
       const rep = String(r.type || '').toUpperCase() === 'REPLACEMENT'; if (rep) o.rep += q;
       all.t += q; if (rep) all.rep += q; days.add(r.key);
     }
+    let repOf = all.t;   // tags of the months whose replacements are known
+    for (const k of last12) { const h = histOf(H, k, from, M[k].t); if (!h || !h.t) continue; all.t += h.t - M[k].t; all.rep -= M[k].rep; repOf -= M[k].t; const rp = h.r ? h.r.reduce((a, b) => a + (b || 0), 0) : 0; if (h.r) { all.rep += rp; repOf += h.t; } M[k] = { t: h.t, vc4: h.v[0], vc20: h.v[1], vc5: h.v[2] + (h.v[3] || 0), rep: rp, hist: 1, combo: h.combo }; }
     const have = last12.filter((k) => M[k].t > 0); if (have.length < 2) return '';
     for (const k of have) if (!bestK || M[k].t > M[bestK].t) bestK = k;
     const max = Math.max(...last12.map((k) => M[k].t)), avg = all.t / have.length;
@@ -3936,19 +3940,19 @@ FF.pages = FF.pages || {};
     const full = (k) => { const p = U.ymParts(k); return `${mName(k)} ${p.y}`; };
     const sorted = [...days].sort(); let gap = 0, gapFrom = '';
     for (let i = 1; i < sorted.length; i++) { const d = Math.round((new Date(sorted[i]) - new Date(sorted[i - 1])) / 864e5) - 1; if (d > gap) { gap = d; gapFrom = sorted[i - 1]; } }
-    const repPct = all.t ? (all.rep / all.t) * 100 : 0;
+    const repPct = repOf ? (all.rep / repOf) * 100 : 0;
     const comm = (k) => (M[k].t ? Math.round(((M[k].vc5) / M[k].t) * 100) : null), c0 = comm(have[0]), c1 = comm(have[have.length - 1]);
     const seg = (v, t, cls) => (v ? `<i class="${cls}" style="height:${((v / t) * 100).toFixed(1)}%"></i>` : '');
     const niceDay = (k) => new Date(k).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const facts = [
-      [`Replacement ${repPct.toFixed(1)}%`, `${U.fmt(all.rep)} of ${U.fmt(all.t)} tags in these months were replacements`, repPct >= 10 ? 'bad' : repPct >= 5 ? 'warn' : ''],
+      [`Replacement ${repPct.toFixed(1)}%`, `${U.fmt(all.rep)} of ${U.fmt(repOf)} tags in these months were replacements`, repPct >= 10 ? 'bad' : repPct >= 5 ? 'warn' : ''],
       c0 != null && c1 != null ? [`VC5+ share ${c0}% → ${c1}%`, `Commercial (VC5+) share of the month, ${full(have[0])} to ${full(have[have.length - 1])}`, c1 > c0 ? 'good' : c1 < c0 ? 'warn' : ''] : null,
-      first ? [`First tag ${niceDay(first)}`, 'The first tag in the data the site has (the sheet plus the archive on the Mac)', ''] : null,
+      first && !last12.some((k) => M[k].hist && k < first.slice(0, 7)) ? [`First tag ${niceDay(first)}`, 'The first tag in the data the site has (the sheet plus the archive on the Mac)', ''] : null,
       [`Best month ${full(bestK)} · ${U.fmt(M[bestK].t)}`, 'The month with the most tags', ''],
       gap >= 3 ? [`Longest gap ${gap} days`, `No tag for ${gap} days after ${niceDay(gapFrom)}`, gap >= 14 ? 'warn' : ''] : null
     ].filter(Boolean);
     return `<div class="msp-year"><div class="msp-year-h"><b>Last 12 months</b><span class="dim small">${U.fmt(all.t)} tags · average ${U.fmt(Math.round(avg))} a month${ly ? ` · ${esc(full(lyKey))}: ${U.fmt(ly)}` : ''}</span><span class="msp-year-key"><i class="vc4"></i>VC4<i class="vc20"></i>VC20<i class="vc5"></i>VC5+</span></div>
-      <div class="msp-year-bars" role="list">${last12.map((k) => { const o = M[k], h = max ? Math.max(o.t ? 4 : 0, Math.round((o.t / max) * 100)) : 0; return `<button type="button" role="listitem" class="msp-year-col${k === on ? ' on' : ''}" data-iss-ym="${k}" title="${esc(full(k))}: ${U.fmt(o.t)} tags · VC4 ${U.fmt(o.vc4)} · VC20 ${U.fmt(o.vc20)} · VC5+ ${U.fmt(o.vc5)}${o.rep ? ` · replacement ${U.fmt(o.rep)}` : ''}"><span class="msp-year-v">${o.t ? U.fmt(o.t) : ''}</span><span class="msp-year-stack" style="height:${h}%">${seg(o.vc5, o.t, 'vc5')}${seg(o.vc20, o.t, 'vc20')}${seg(o.vc4, o.t, 'vc4')}</span><small>${esc(mName(k))}${k.endsWith('-01') ? ` ${esc(k.slice(2, 4))}` : ''}</small></button>`; }).join('')}</div>
+      <div class="msp-year-bars" role="list">${last12.map((k) => { const o = M[k], h = max ? Math.max(o.t ? 4 : 0, Math.round((o.t / max) * 100)) : 0; return `<button type="button" role="listitem" class="msp-year-col${k === on ? ' on' : ''}" data-iss-ym="${k}" title="${esc(full(k))}: ${U.fmt(o.t)} tags · ${o.combo ? `VC4 and VC20 ${U.fmt(o.vc4)}` : `VC4 ${U.fmt(o.vc4)} · VC20 ${U.fmt(o.vc20)}`} · VC5+ ${U.fmt(o.vc5)}${o.rep ? ` · replacement ${U.fmt(o.rep)}` : ''}"><span class="msp-year-v">${o.t ? U.fmt(o.t) : ''}</span><span class="msp-year-stack" style="height:${h}%">${seg(o.vc5, o.t, 'vc5')}${seg(o.vc20, o.t, 'vc20')}${seg(o.vc4, o.t, 'vc4')}</span><small>${esc(mName(k))}${k.endsWith('-01') ? ` ${esc(k.slice(2, 4))}` : ''}</small></button>`; }).join('')}</div>
       <div class="msp-year-facts">${facts.map(([t, tip, tone]) => `<span class="msp-fact ${tone}" title="${esc(tip)}">${esc(t)}</span>`).join('')}</div></div>`;
   }
   function fillIssBoxes(host) {
@@ -3990,6 +3994,22 @@ FF.pages = FF.pages || {};
     if (k === fy && Number(from.slice(8, 10)) > 5) return 'part';
     return '';
   }
+  // 🗂️ v3.125.1119 — months older than the daily rows: counts per agent (FF from the payout sheet, GV from the GV API). A whole month of daily rows always wins.
+  const HIST = new Map();
+  function histFor(sc, rows, done) {
+    const ids = [sc.id], from = new Set(); if (sc.isTl) for (const r of rows || []) { const t = String(r.tlId || '').trim(); if (t && !from.has(t) && normName(r.tlName) === normName(sc.name)) from.add(t); }
+    if (from.size <= 3) ids.push(...from);
+    const key = [sc.ch, sc.isTl ? 1 : 0, sc.name, ...ids].join('|'), hit = HIST.get(key);
+    if (hit && (hit.p || Date.now() - hit.at < (hit.busy ? 60e3 : 30 * 60e3))) { if (hit.p && done) hit.p.then(done); return hit.m || null; }
+    if (!FF.auth || !FF.auth.api) return null;
+    const o = { at: Date.now(), m: hit ? hit.m : null, busy: false }; HIST.set(key, o); if (HIST.size > 60) HIST.delete(HIST.keys().next().value);
+    o.p = FF.auth.api(`/api/month-counts?ch=${sc.ch}&tl=${sc.isTl ? 1 : 0}&ids=${encodeURIComponent(ids.filter(Boolean).join(','))}&name=${encodeURIComponent(sc.name || '')}`)
+      .then((d) => { o.m = (d && d.months) || null; o.busy = !!(d && d.busy); }).catch(() => { o.busy = true; }).then(() => { o.at = Date.now(); o.p = null; });
+    if (done) o.p.then(done);
+    return o.m;
+  }
+  /** The counts to show for a month, or null when the daily rows have it whole. */
+  const histOf = (H, k, from, have) => { const h = H && H[k]; return h && monCover(k, from) && h.t >= (have || 0) ? h : null; };
   function monRender(box) {
     let sc; try { sc = JSON.parse(box.dataset.mspMon); } catch { return; }
     const body = box.querySelector('.msp-mon-body'), right = box.querySelector('.msp-mon-right'); if (!body) return;
@@ -4008,34 +4028,41 @@ FF.pages = FF.pages || {};
       if (/chassis/i.test(r.vrnType || '')) { o.cha.t += q; o.cha[g] += q; }
       M.set(r.ym, o);
     }
-    if (!M.size) { body.innerHTML = '<span class="dim small">No issuance in the months the site has.</span>'; if (right) right.innerHTML = ''; return; }
+    const H = histFor(sc, rows, () => { if (box.isConnected) { try { monRender(box); } catch { /* next repaint */ } } });
+    const HM = new Map();
+    for (const k of Object.keys(H || {})) {
+      const h = histOf(H, k, from, (M.get(k) || {}).t); if (!h) continue; HM.set(k, h);
+      const grp = (a) => ({ t: a.reduce((x, y) => x + (y || 0), 0), VC4: a[0] || 0, VC20: a[1] || 0, 'VC5+': a[2] || 0 });
+      M.set(k, { t: h.t, g: grp(h.v), c5: h.c || {}, rep: h.r ? grp(h.r) : null, cha: h.h ? grp(h.h) : null });
+    }
+    if (![...M.values()].some((o) => o.t)) { body.innerHTML = '<span class="dim small">No issuance in the months the site has.</span>'; if (right) right.innerHTML = ''; return; }
     const list = []; { let k = cur; for (let i = 0; i < 12; i++) { list.push(k); k = U.prevMonthKey(k); } }
     const show = list.slice(0, st.more ? 12 : 6);
     const max = Math.max(1, ...show.map((k) => (M.get(k) || {}).t || 0));
     const mName = (k) => { const { y, m } = U.ymParts(k); return `${new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short' })} ${y}`; };
     const f1 = (v) => (v >= 10 ? U.fmt(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1));
-    const mini = (o) => ['VC4', 'VC20', 'VC5+'].map((g) => `<span>${g} ${U.fmt(o[g])}</span>`).join('');
+    const mini = (o, combo) => (!o ? '' : `<p${combo ? ' class="two"' : ''}>${(combo ? ['VC4', 'VC5+'] : ['VC4', 'VC20', 'VC5+']).map((g) => `<span>${combo && g === 'VC4' ? 'VC4/20' : g} ${U.fmt(o[g])}</span>`).join('')}</p>`);
     const cards = show.map((k) => {
-      const o = M.get(k) || blank(), isCur = k === cur, cov = monCover(k, from);
+      const o = M.get(k) || blank(), isCur = k === cur, h = HM.get(k), combo = !!(h && h.combo), cov = h ? '' : monCover(k, from);
       if (cov === 'old') return `<div class="msp-mon-c old"><div class="msp-mon-h"><b>${esc(mName(k))}</b></div><div class="dim small">Older than the data on the site${sc.ch === 'gv' ? '' : ' (the sheet keeps about 95 days)'}</div></div>`;
       const fromLbl = cov === 'part' ? new Date(from).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
       const days = isCur ? Math.max(0, Math.min(U.daysInMonth(k), sc.ch === 'gv' ? today.getDate() : today.getDate() - 1)) : U.daysInMonth(k);
       const pk = U.prevMonthKey(k), pv = M.get(pk);
       let delta = '';
-      if (pv && pv.t && o.t && days && !cov && !monCover(pk, from)) {
+      if (pv && pv.t && o.t && days && !cov && (HM.has(pk) || !monCover(pk, from))) {
         const a = isCur ? o.t / days : o.t, b = isCur ? pv.t / U.daysInMonth(pk) : pv.t, c = Math.round(((a - b) / b) * 100);
         delta = `<span class="msp-mon-d ${c >= 0 ? 'up' : 'down'}" title="${isCur ? `Per day so far vs ${esc(mName(pk))} per day` : `vs ${esc(mName(pk))}`}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c)}%</span>`;
       }
-      const open = st.open.has(k) && o.g['VC5+'] > 0;
+      const c5n = Object.values(o.c5).reduce((a, n) => a + n, 0), can5 = o.g['VC5+'] > 0 && c5n > 0, open = st.open.has(k) && can5;
       const c5 = Object.entries(o.c5).sort((a, b) => (Number(a[0].replace(/\D/g, '')) || 99) - (Number(b[0].replace(/\D/g, '')) || 99));
       return `<div class="msp-mon-c${isCur ? ' cur' : ''}${cov ? ' part' : ''}"><div class="msp-mon-h"><b>${esc(mName(k))}${isCur ? ' <small>so far</small>' : ''}</b>${delta}${cov ? `<span class="msp-mon-p" title="The data on the site starts on ${esc(fromLbl)}, so this month is not complete">from ${esc(fromLbl)}</span>` : ''}</div>
         <div class="msp-mon-n">${U.fmt(o.t)}</div><div class="msp-mon-bar"><i style="width:${Math.round((o.t / max) * 100)}%"></i></div>
-        <div class="msp-mon-g"><span class="vc4"><small>VC4</small><b>${U.fmt(o.g.VC4)}</b></span><span class="vc20"><small>VC20</small><b>${U.fmt(o.g.VC20)}</b></span><button type="button" class="vc5${open ? ' on' : ''}" data-msp-mon5="${k}"${o.g['VC5+'] ? '' : ' disabled'} title="Tap to see each commercial class"><small>VC5+${o.g['VC5+'] ? (open ? ' ▴' : ' ▾') : ''}</small><b>${U.fmt(o.g['VC5+'])}</b></button></div>
+        <div class="msp-mon-g${combo ? ' two' : ''}"><span class="vc4"><small>${combo ? 'VC4/20' : 'VC4'}</small><b>${U.fmt(o.g.VC4)}</b></span>${combo ? '' : `<span class="vc20"><small>VC20</small><b>${U.fmt(o.g.VC20)}</b></span>`}<button type="button" class="vc5${open ? ' on' : ''}" data-msp-mon5="${k}"${can5 ? '' : ' disabled'} title="${can5 ? 'Tap to see each commercial class' : o.g['VC5+'] ? 'This month has only the VC5+ total' : 'No VC5+ tag'}"><small>VC5+${can5 ? (open ? ' ▴' : ' ▾') : ''}</small><b>${U.fmt(o.g['VC5+'])}</b></button></div>
         ${open ? `<div class="msp-mon-x">${c5.map(([c, n]) => `<span class="c-${esc(c.toLowerCase().replace(/[^a-z0-9]/g, ''))}"><small>${esc(c)}</small><b>${U.fmt(n)}</b></span>`).join('')}</div>` : ''}
-        <div class="msp-mon-l"><div><span>Replace</span><b>${U.fmt(o.rep.t)}</b></div><p>${mini(o.rep)}</p><div><span>Chassis</span><b>${U.fmt(o.cha.t)}</b></div><p>${mini(o.cha)}</p></div>
-        <div class="msp-mon-f">${cov ? 'Part of the month only' : o.t && days ? `${f1(o.t / days)} a day` : o.t ? '' : 'No tags'}</div></div>`;
+        <div class="msp-mon-l"><div><span>Replace</span><b>${o.rep ? U.fmt(o.rep.t) : '—'}</b></div>${mini(o.rep, combo)}<div><span>Chassis</span><b>${o.cha ? U.fmt(o.cha.t) : '—'}</b></div>${mini(o.cha, combo)}</div>
+        <div class="msp-mon-f">${cov ? 'Part of the month only' : o.t && days ? `${f1(o.t / days)} a day` : o.t ? '' : 'No tags'}${h ? `<span class="msp-mon-s" title="${h.src === 'api' ? 'Counted from the GV API for this month' : 'Total from the payout (APN) sheet: the daily rows of this month are no longer on the site'}">${h.src === 'api' ? 'GV API' : 'Payout sheet'}</span>` : ''}${h && h.v[3] ? ` · ${U.fmt(h.v[3])} without class` : ''}</div></div>`;
     }).join('');
-    const canMore = list.slice(6).some((k) => monCover(k, from) !== 'old');
+    const canMore = list.slice(6).some((k) => HM.has(k) || monCover(k, from) !== 'old');
     if (right) right.innerHTML = canMore || st.more ? `<button type="button" class="btn small" data-msp-mon-more="1">${st.more ? 'Show only 6 months' : 'Show 6 more months'}</button>` : '';
     const sub = box.querySelector('.msp-mon-sub');
     if (sub) sub.textContent = `${sc.isTl ? 'TL + all agents' : 'This agent'} · ${mName(show[show.length - 1])} – ${mName(show[0])} · tap VC5+ for each class`;
