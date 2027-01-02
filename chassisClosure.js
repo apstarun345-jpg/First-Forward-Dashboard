@@ -70,7 +70,7 @@
     const sel = (k, opts, cur, all0) => `<select class="input" data-cc="${k}"><option value="">${all0}</option>${opts.map((o) => `<option value="${esc(o[0])}"${o[0] === cur ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
     root.innerHTML = `
       <section class="card">
-        <div class="card-head"><div><h3>🚚 Chassis Tag Closure Report</h3><span class="dim small">IDFC "Chassis Tag Auto Closure Report" mail · VRN not updated by the due date → tag force-closed · last 95 days · ${days.length} report days (${esc(dLbl(days[0]).replace(/^\w+, /, ''))} → ${esc(dLbl(days[days.length - 1]).replace(/^\w+, /, ''))})</span></div>
+        <div class="card-head"><div><h3>🚚 Chassis Tag Closure Report</h3><span class="dim small">IDFC "Chassis Tag Auto Closure Report" mail · VRN not updated by the due date → tag force-closed · ${st.data && st.data.archived ? 'up to 12 months, kept on this Mac' : 'last 95 days'} · ${days.length} report days (${esc(dLbl(days[0]).replace(/^\w+, /, ''))} → ${esc(dLbl(days[days.length - 1]).replace(/^\w+, /, ''))})</span></div>
           <div class="card-actions"><button type="button" class="btn small" data-cc="csv">⬇ CSV</button>${st.data.admin ? ' <button type="button" class="btn small" data-cc="run">↻ Import now</button>' : ''}</div></div>
         <div class="cc-filters">
           <label>From <input type="date" class="input" data-cc="from" value="${esc(st.from)}"></label>
