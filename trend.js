@@ -147,6 +147,11 @@ FF.pages = FF.pages || {};
     const seriesFor = (bucketsMap, bucketKeys) => keys.map((k) => ({ name: k, values: bucketKeys.map((b) => (bucketsMap.get(b) && bucketsMap.get(b).get(k)) || 0) }));
 
     let html = '';
+    { // 🗄️ v3.125.1114 — same month a year ago (the Mac archive keeps a year of issuance; the card shows once last year's months are there)
+      const tot = {}; for (const r of allDaily) tot[r.ym] = (tot[r.ym] || 0) + (Number(r.n) || 0);
+      const L = []; let k = curMonth; for (let i = 0; i < 12; i++) { const { y, m } = U.ymParts(k), ly = `${y - 1}-${U.pad2(m)}`; if (tot[ly]) L.push([k, ly]); k = U.prevMonthKey(k); }
+      if (L.length) html += `<section class="card trend-yoy"><div class="card-head"><h3>Same month last year</h3><span class="dim small">From the issuance archive on this Mac · the current month is counted so far</span></div><div class="card-body"><div class="table-wrap"><table class="tbl"><thead><tr><th>Month</th><th class="num">This year</th><th class="num">Last year</th><th class="num">Change</th></tr></thead><tbody>${L.map(([a, b]) => `<tr><td>${esc(U.labelYM(a))}</td><td class="num"><b>${U.fmt(tot[a] || 0)}</b></td><td class="num">${U.fmt(tot[b])}</td><td class="num">${U.deltaHtml(U.growth(tot[a] || 0, tot[b]))}</td></tr>`).join('')}</tbody></table></div></div></section>`;
+    }
     if (mode === 'daily') {
       const s = M.dailySeries(allDaily, curMonth, dim.fn);
       const sum = M.summary(allDaily, curMonth);

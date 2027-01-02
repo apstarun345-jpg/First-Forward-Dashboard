@@ -3858,7 +3858,9 @@ FF.pages = FF.pages || {};
     const body = box.querySelector('.msp-iss-body'); if (!body) return;
     const cur = U.reportYm(), m1 = U.prevMonthKey(cur), m2 = U.prevMonthKey(m1);
     const yms = [cur, m1, m2];
-    const ym = yms.includes(box.__issYm) ? box.__issYm : cur;
+    const last12 = []; { let k = cur; for (let i = 0; i < 12; i++) { last12.unshift(k); k = U.prevMonthKey(k); } }   // 🗄️ v3.125.1114 — a year of months (the Mac archive keeps them)
+    const ym = last12.includes(box.__issYm) ? box.__issYm : cur;
+    if (!yms.includes(ym)) yms.push(ym);
     if (!box.__issRows || !box.__issRows.length) box.__issRows = issRowsFor(sc);   // khaali = data abhi load ho raha ho sakta hai — agli baar phir dekho
     const rows = box.__issRows;
     const n = U.daysInMonth(ym);
@@ -3908,8 +3910,20 @@ FF.pages = FF.pages || {};
     const chip = (cls, k, v) => `<span class="msp-iss-chip ${cls}"><i>${k}</i><b>${U.fmt(v)}</b></span>`;
     body.innerHTML = `<div class="msp-iss-head"><div class="msp-iss-tabs">${tabs}</div><div class="msp-iss-chips">${chip('vc4', 'VC4', sum('vc4'))}${chip('vc20', 'VC20', sum('vc20'))}${chip('vc5p', 'VC5+', sum('vc5p'))}${chip('rep', '🔁 Replace', sum('rep'))}${chip('chs', '🔧 Chassis', sum('chs'))}${chip('tot', `Total · ${active} days`, sum('total'))}</div></div>
       ${rrTable}
-      ${sum('total') ? chart : `<div class="dim small" style="padding:18px 4px">No issuance in ${esc(mName(ym))} ${y}.</div>`}`;
+      ${sum('total') ? chart : `<div class="dim small" style="padding:18px 4px">No issuance in ${esc(mName(ym))} ${y}.</div>`}
+      ${issYearHtml(rows, last12, ym, mName)}`;
     void m;
+  }
+  /** 🗄️ v3.125.1114 — the person's last 12 months in one row of bars (tap a month to open it above), with the same month a year ago
+   *  when the archive has it. Shown once at least 2 months have issuance. */
+  function issYearHtml(rows, last12, on, mName) {
+    const tot = {}; for (const r of rows) tot[r.ym] = (tot[r.ym] || 0) + (Number(r.n) || 0);
+    const have = last12.filter((k) => tot[k] > 0); if (have.length < 2) return '';
+    const max = Math.max(...last12.map((k) => tot[k] || 0)), avg = have.reduce((a, k) => a + tot[k], 0) / have.length;
+    const cur = last12[last12.length - 1], { y, m } = U.ymParts(cur), lyKey = `${y - 1}-${String(m).padStart(2, '0')}`, ly = tot[lyKey] || 0;
+    const full = (k) => { const p = U.ymParts(k); return `${mName(k)} ${p.y}`; };
+    return `<div class="msp-year"><div class="msp-year-h"><b>Last 12 months</b><span class="dim small">${U.fmt(have.reduce((a, k) => a + tot[k], 0))} tags · average ${U.fmt(Math.round(avg))} a month${ly ? ` · ${esc(full(lyKey))}: ${U.fmt(ly)}` : ''}</span></div>
+      <div class="msp-year-bars" role="list">${last12.map((k) => { const v = tot[k] || 0, pct = max ? Math.max(v ? 4 : 0, Math.round((v / max) * 100)) : 0; return `<button type="button" role="listitem" class="msp-year-col${k === on ? ' on' : ''}${v < avg * 0.7 ? ' low' : ''}" data-iss-ym="${k}" title="${esc(full(k))}: ${U.fmt(v)} tags"><span class="msp-year-v">${v ? U.fmt(v) : ''}</span><i style="height:${pct}%"></i><small>${esc(mName(k))}${k.endsWith('-01') ? ` ${esc(k.slice(2, 4))}` : ''}</small></button>`; }).join('')}</div></div>`;
   }
   function fillIssBoxes(host) {
     const boxes = host ? host.querySelectorAll('[data-msp-iss-box]') : [];

@@ -70,7 +70,7 @@ import { createNpciEngine, cleanItem as npciCleanItem } from './npci-engine.js';
 import { rowToEntry as ledgerRow, buildLedgerIndex, dispatchFor, parseBarcode, LAYOUT_LETTERS, LAYOUTS, MAX_QTY as LEDGER_MAX_QTY } from './dispatch-ledger.js';
 import { buildTagStory, createStoryCache, storyQuery } from './tag-story.js';
 import { createComplaintsService, normalizeCfg as normalizeComplaintsCfg, DEFAULT_COMPLAINTS_CFG, planMails as planComplaintMails, ruleMatches as complaintRuleMatches, MAIL_PLACEHOLDERS as MAIL_PLACEHOLDERS_LIST, buildMail as buildComplaintMail, invalidEmails as complaintsInvalidEmails, mergeMailState as mergeComplaintMailState, applyMarks as applyComplaintMarks, pruneMailState as pruneComplaintMailState } from './complaints-mail.js';
-import { createChassisService } from './chassis-closure.js';
+import { createChassisService, flatTable as chassisFlat } from './chassis-closure.js';
 import { createComplaintsSheetService, FROM_DAY as BANK_CMP_FROM } from './complaints-sheet.js';
 import { createGuard, parseCourier, courierState, missingParcels, matchParcels, tabNames, prevYm, dayRule, importRule, dropRule, masterRule, dayKey as guardDay, istHour as guardHour, nice as guardNice, STATUS as PARCEL_STATUS } from './sheet-guard.js';
 import { createTihSheetService } from './tih-sheet.js';
@@ -13232,7 +13232,18 @@ async function handleApi(req, res, url) {
     if (!user) throw new HttpError(401, 'Sign in first.');
     if (!SITE_COPY) return sendJson(res, 200, { ok: true, on: false, months: {} });
     if (method === 'POST') { requireAdmin(user); if (!rawArch.running) rawArchRun().catch(() => {}); return sendJson(res, 200, { ok: true, running: true }); }
-    return sendJson(res, 200, { ok: true, on: true, keep: RAW_ARCH_KEEP, running: rawArch.running, lastRun: rawArch.lastRun, err: rawArch.err, months: await rawArchIndex() }, { 'Cache-Control': 'private, no-store' });
+    const dl = /^(ff|gv)-(\d{4}-\d{2})$/.exec(String(url.searchParams.get('download') || ''));
+    if (dl) {   // 🗄️ v3.125.1114 — one saved month as an Excel file
+      requireAdmin(user);
+      const d = await rawArchLoad(dl[0]); if (!d || !d.rows.length) throw new HttpError(404, 'That month is not saved.');
+      const keepC = d.cols.map((_, i) => i).filter((i) => d.rows.some((r) => r[i] !== '' && r[i] != null));   // empty columns left out
+      const buf = await xlsxFile([{ name: `${dl[1] === 'gv' ? 'GV Master' : 'FF EIR'} ${dl[2]}`.slice(0, 31), header: keepC.map((i) => d.cols[i]), rows: d.rows.map((r) => keepC.map((i) => r[i])) }]);
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${dl[1] === 'gv' ? 'GV-Master' : 'FF-EIR'}-${dl[2]}.xlsx"`, 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+      return res.end(buf);
+    }
+    let side = { chassis: [], tollRows: 0 };
+    try { const files = await fs.readdir(SIDE_ARCH_DIR); side.chassis = files.map((f) => (/^chassis-(\d{4}-\d{2})\.json\.gz$/.exec(f) || [])[1]).filter(Boolean).sort(); const t = await gzJsonRead(path.join(SIDE_ARCH_DIR, 'toll-daily.json.gz')); side.tollRows = t && t.rows ? t.rows.length : 0; } catch { /* nothing saved yet */ }
+    return sendJson(res, 200, { ok: true, on: true, keep: RAW_ARCH_KEEP, running: rawArch.running, lastRun: rawArch.lastRun, err: rawArch.err, months: await rawArchIndex(), side }, { 'Cache-Control': 'private, no-store' });
   }
   // 🗄️ v3.125.1104 — Issuance archive on the Mac: the EIR sheet keeps ~95 days, so each finished month's daily issuance rows
   //    (the same grouped rows the pages use) are kept here as a file per month, and pages use them once the sheet no longer has the whole month.
@@ -13515,7 +13526,8 @@ async function handleApi(req, res, url) {
     const admin = user.role === 'admin';
     if (!admin && !(user.permissions || []).includes('chassisClosure')) throw new HttpError(403, 'No access to the Chassis Tag Closure Report.');
     if (p === '/api/chassis' && method === 'GET') {
-      const v = await chassisSvc.view();
+      let v = await chassisSvc.view();
+      if (SITE_COPY && !v.loading) { try { const w = await chassisWithArchive(); if (w) v = { ...v, ...w, archived: true }; } catch { /* the 95 days as they are */ } }   // 🗄️ v3.125.1114 — 12 months on the Mac
       return sendMaybeCompressed(req, res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, admin, sheet: admin ? chassisCfg() : undefined, ...v }), { 'Cache-Control': 'no-store' });
     }
     if (p === '/api/chassis/run' && method === 'POST') {
@@ -14591,7 +14603,9 @@ async function handleApi(req, res, url) {
   }
   if (p === '/api/toll-daily' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
-    return sendJson(res, 200, { ok: true, data: db.settings.tollDaily || null });
+    let data = db.settings.tollDaily || null;
+    if (SITE_COPY && data) { try { data = await tollWithArchive(data); } catch { /* the rows as they are */ } }   // 🗄️ v3.125.1114 — 12 months on the Mac
+    return sendJson(res, 200, { ok: true, data });
   }
   if (p === '/api/toll-import-info' && method === 'GET') {
     if (!user) throw new HttpError(401, 'Login required');
@@ -24194,6 +24208,48 @@ const EIR_ARCH_DIR = path.join(DATA_DIR, 'eir-archive'), eirArchMemo = { index: 
 //    kept for 12 months (older ones are removed). The sheets keep ~95 days; this keeps the year. A month is read once when the sheet still
 //    has it from its first day, and read again only if the sheet then holds more rows of it (never replaced by a smaller copy).
 //    A small key list per file (tag ID · VRN · serial) lets the Tag Tracker find a tag in the year in a moment.
+// 🗄️ v3.125.1114 — Chassis closure and Toll debit archive on the Mac. The chassis report keeps 95 days and the toll summary its last
+//    800 rows; the Mac keeps 12 months of both (one small file per month for chassis, one file for toll), a day is never replaced by
+//    a copy with fewer rows, and the pages get the whole year on the Mac site.
+const SIDE_ARCH_DIR = path.join(DATA_DIR, 'side-archive'), sideArch = { chassisSig: '', chassis: null, tollSig: '' };
+const keepFromYm = () => { const d = new Date(Date.now() + 330 * 60e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 12); return d.toISOString().slice(0, 7); };
+async function gzJsonRead(f) { try { return JSON.parse(zlib.gunzipSync(await fs.readFile(f)).toString('utf8')); } catch { return null; } }
+async function gzJsonWrite(f, obj) { await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(`${f}.tmp`, zlib.gzipSync(JSON.stringify(obj), { level: 9 })); await fs.rename(`${f}.tmp`, f); }
+async function chassisWithArchive() {
+  const book = await chassisSvc.book(); if (!book || !book.days) return null;
+  const from = keepFromYm(), sig = Object.keys(book.days).sort().map((d) => `${d}:${(book.days[d].rows || []).length}`).join(',');
+  let files = []; try { files = await fs.readdir(SIDE_ARCH_DIR); } catch { files = []; }
+  if (sig !== sideArch.chassisSig) {   // save the book's days into the month files
+    const byYm = {}; for (const d of Object.keys(book.days)) (byYm[d.slice(0, 7)] = byYm[d.slice(0, 7)] || []).push(d);
+    for (const [ym, days] of Object.entries(byYm)) {
+      const f = path.join(SIDE_ARCH_DIR, `chassis-${ym}.json.gz`), old = (await gzJsonRead(f)) || { days: {} }; let changed = false;
+      for (const d of days) { const nd = book.days[d], od = old.days[d]; if (!od || (nd.rows || []).length > (od.rows || []).length) { old.days[d] = { header: nd.header, rows: nd.rows }; changed = true; } }
+      if (changed) await gzJsonWrite(f, { v: 1, ym, days: old.days });
+    }
+    for (const fn of files) { const m = /^chassis-(\d{4}-\d{2})\.json\.gz$/.exec(fn); if (m && m[1] < from) { try { await fs.unlink(path.join(SIDE_ARCH_DIR, fn)); } catch { /* gone */ } } }
+    sideArch.chassisSig = sig; sideArch.chassis = null; try { files = await fs.readdir(SIDE_ARCH_DIR); } catch { files = []; }
+  }
+  if (!sideArch.chassis) {
+    const days = {}; for (const fn of files.sort()) { const m = /^chassis-(\d{4}-\d{2})\.json\.gz$/.exec(fn); if (!m || m[1] < from) continue; const d = await gzJsonRead(path.join(SIDE_ARCH_DIR, fn)); Object.assign(days, (d && d.days) || {}); }
+    sideArch.chassis = days;
+  }
+  const days = { ...sideArch.chassis }; for (const [d, r] of Object.entries(book.days)) if (!days[d] || (r.rows || []).length >= (days[d].rows || []).length) days[d] = r;
+  const header = [...(book.header || [])]; for (const r of Object.values(days)) for (const h of r.header || []) if (!header.includes(h)) header.push(h);
+  const t = chassisFlat({ header, days });
+  return { header: t.header, rows: t.rows, days: Object.keys(days).sort() };
+}
+async function tollWithArchive(data) {
+  if (!data || !Array.isArray(data.header) || !Array.isArray(data.rows)) return data;
+  const h = data.header, di = h.findIndex((x) => /date/i.test(x)); if (di < 0) return data;
+  const ci = h.findIndex((x, i) => i !== di && /class|tvc|cch/i.test(x)), keyOf = (r) => `${String(r[di]).slice(0, 10)}|${ci >= 0 ? r[ci] : ''}`;
+  const f = path.join(SIDE_ARCH_DIR, 'toll-daily.json.gz'), old = (await gzJsonRead(f)) || { header: h, rows: [] };
+  const map = new Map(); const oi = (old.header || h).map((x) => h.indexOf(x));
+  for (const r of old.rows || []) { const row = h.map((_, j) => { const k = oi.indexOf(j); return k >= 0 ? r[k] : ''; }); map.set(keyOf(row), row); }
+  let changed = false; for (const r of data.rows) { const k = keyOf(r), o = map.get(k); if (!o || JSON.stringify(o) !== JSON.stringify(r)) { map.set(k, r); changed = true; } }
+  const cut = `${keepFromYm()}-01`, rows = [...map.values()].filter((r) => { const d = String(r[di]).slice(0, 10); return !/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= cut; }).sort((a, b) => (String(a[di]) < String(b[di]) ? -1 : 1));
+  if (changed || rows.length !== (old.rows || []).length) { try { await gzJsonWrite(f, { v: 1, header: h, rows }); } catch { /* next time */ } }
+  return { ...data, rows, archived: true };
+}
 const RAW_ARCH_DIR = path.join(DATA_DIR, 'raw-archive'), RAW_ARCH_KEEP = Math.max(3, Number(process.env.RAW_ARCHIVE_MONTHS) || 12);
 const rawArch = { running: false, lastRun: 0, index: null, keys: null, keysAt: 0, err: '' };
 const colIdxOf = (L) => { let n = 0; for (const ch of String(L || '').toUpperCase()) { if (ch < 'A' || ch > 'Z') return -1; n = n * 26 + (ch.charCodeAt(0) - 64); } return n - 1; };
@@ -24218,25 +24274,50 @@ async function rawArchIndex() {
   for (const f of files) { const m = /^(ff|gv)-(\d{4}-\d{2})\.meta\.json$/.exec(f); if (!m) continue; try { idx[`${m[1]}-${m[2]}`] = JSON.parse(await fs.readFile(path.join(RAW_ARCH_DIR, f), 'utf8')); } catch { /* skip */ } }
   rawArch.index = idx; return idx;
 }
+/** 🗄️ v3.125.1114 — a month is stored by column: empty columns are left out, and a column with repeating values (agent, TL, class,
+ *  status, date …) keeps each value once plus a number per row. With gzip on top a month takes a fraction of the plain copy. */
+function rawArchEncode(names, rows) {
+  const cols = [];
+  names.forEach((name, c) => {
+    const vals = rows.map((r) => (r[c] == null ? '' : String(r[c])));
+    if (!vals.some((x) => x !== '')) return;
+    const map = new Map(), idx = new Array(vals.length);
+    for (let i = 0; i < vals.length; i++) { let k = map.get(vals[i]); if (k === undefined) { k = map.size; map.set(vals[i], k); } idx[i] = k; }
+    cols.push(map.size <= vals.length * 0.6 ? { n: name, c, d: [...map.keys()], i: idx } : { n: name, c, v: vals });
+  });
+  return cols;
+}
+/** Any stored month (v1 rows or v2 columns) → { cols: [names], rows: [[…]] } with every column of the sheet. */
+function rawArchDecode(d) {
+  if (!d) return { cols: [], rows: [] };
+  if (d.v !== 2) return { cols: d.cols || [], rows: d.rows || [] };
+  const width = d.names ? d.names.length : Math.max(0, ...d.cols.map((x) => x.c + 1)), names = d.names || [], rows = [];
+  for (let r = 0; r < d.n; r++) { const row = new Array(width).fill(''); for (const col of d.cols) row[col.c] = col.d ? col.d[col.i[r]] : col.v[r]; rows.push(row); }
+  return { cols: names, rows };
+}
 async function rawArchSave(S, ym, table, n) {
-  const L = (i) => { let n = i + 1, t = ''; while (n > 0) { const m = (n - 1) % 26; t = String.fromCharCode(65 + m) + t; n = Math.floor((n - 1) / 26); } return t; };
-  const cols = (table.cols || []).map((c, i) => String(c.label || '').trim() || String(c.id || L(i)));
+  const L = (i) => { let k = i + 1, t = ''; while (k > 0) { const m = (k - 1) % 26; t = String.fromCharCode(65 + m) + t; k = Math.floor((k - 1) / 26); } return t; };
+  const names = (table.cols || []).map((c, i) => String(c.label || '').trim() || String(c.id || L(i)));
   const rows = (table.rows || []).map((r) => (r.c || []).map(rawCell));
   const ki = S.keys.map(colIdxOf).filter((i) => i >= 0);
   const keys = rows.map((r) => ki.map((i) => keyNorm(r[i])).filter((k) => k.length >= 5).join('|')).join('\n');
   await fs.mkdir(RAW_ARCH_DIR, { recursive: true });
-  const base = path.join(RAW_ARCH_DIR, `${S.src}-${ym}`), meta = { src: S.src, label: S.label, ym, n: rows.length, at: Date.now(), cols: cols.length };
-  await fs.writeFile(`${base}.json.gz.tmp`, zlib.gzipSync(JSON.stringify({ v: 1, src: S.src, ym, at: meta.at, cols, rows }), { level: 9 }));
-  await fs.rename(`${base}.json.gz.tmp`, `${base}.json.gz`);
-  await fs.writeFile(`${base}.keys.txt`, keys); await fs.writeFile(`${base}.meta.json`, JSON.stringify(meta));
+  const base = path.join(RAW_ARCH_DIR, `${S.src}-${ym}`), at = Date.now();
+  const gz = zlib.gzipSync(JSON.stringify({ v: 2, src: S.src, ym, at, n: rows.length, names, cols: rawArchEncode(names, rows) }), { level: 9 });
+  await fs.writeFile(`${base}.json.gz.tmp`, gz); await fs.rename(`${base}.json.gz.tmp`, `${base}.json.gz`);
+  const kz = zlib.gzipSync(keys, { level: 9 }); await fs.writeFile(`${base}.keys.gz`, kz);
+  try { await fs.unlink(`${base}.keys.txt`); } catch { /* the older plain key list */ }
+  const meta = { src: S.src, label: S.label, ym, n: rows.length, at, cols: names.length, bytes: gz.length + kz.length };
+  await fs.writeFile(`${base}.meta.json`, JSON.stringify(meta));
   const idx = await rawArchIndex(); idx[`${S.src}-${ym}`] = meta; rawArch.keys = null;
-  console.log(`🗄️ tag archive: ${S.label} ${ym} saved (${rows.length} rows${n && n !== rows.length ? ` of ${n}` : ''})`);
+  console.log(`🗄️ tag archive: ${S.label} ${ym} saved (${rows.length} rows, ${Math.round(meta.bytes / 1024)} KB${n && n !== rows.length ? `, sheet said ${n}` : ''})`);
 }
+async function rawArchLoad(key) { try { return rawArchDecode(JSON.parse(zlib.gunzipSync(await fs.readFile(path.join(RAW_ARCH_DIR, `${key}.json.gz`))).toString('utf8'))); } catch { return null; } }
 async function rawArchPrune() {
   const idx = await rawArchIndex(), bySrc = {};
   for (const [k, m] of Object.entries(idx)) (bySrc[m.src] = bySrc[m.src] || []).push(m.ym);
   for (const [src, L] of Object.entries(bySrc)) for (const ym of L.sort().reverse().slice(RAW_ARCH_KEEP)) {
-    for (const ext of ['json.gz', 'keys.txt', 'meta.json']) { try { await fs.unlink(path.join(RAW_ARCH_DIR, `${src}-${ym}.${ext}`)); } catch { /* gone */ } }
+    for (const ext of ['json.gz', 'keys.gz', 'keys.txt', 'meta.json']) { try { await fs.unlink(path.join(RAW_ARCH_DIR, `${src}-${ym}.${ext}`)); } catch { /* gone */ } }
     delete idx[`${src}-${ym}`]; rawArch.keys = null; console.log(`🗄️ tag archive: ${src} ${ym} removed (older than ${RAW_ARCH_KEEP} months)`);
   }
 }
@@ -24268,20 +24349,20 @@ async function rawArchRun() {
 async function rawArchKeys() {
   if (rawArch.keys && Date.now() - rawArch.keysAt < 30 * 60e3) return rawArch.keys;
   const idx = await rawArchIndex(), out = [];
-  for (const k of Object.keys(idx).sort().reverse()) { try { out.push({ k, m: idx[k], text: `\n${await fs.readFile(path.join(RAW_ARCH_DIR, `${k}.keys.txt`), 'utf8')}\n` }); } catch { /* skip */ } }
+  for (const k of Object.keys(idx).sort().reverse()) { let t = null; try { t = zlib.gunzipSync(await fs.readFile(path.join(RAW_ARCH_DIR, `${k}.keys.gz`))).toString('utf8'); } catch { try { t = await fs.readFile(path.join(RAW_ARCH_DIR, `${k}.keys.txt`), 'utf8'); } catch { t = null; } } if (t != null) out.push({ k, m: idx[k], text: `\n${t}\n` }); }
   rawArch.keys = out; rawArch.keysAt = Date.now(); return out;
 }
 /** Rows of the year's archive whose tag ID / VRN / serial is one of the given values (at most 12 rows). */
 async function rawArchFind(values) {
-  const want = [...new Set((values || []).map(keyNorm).filter((v) => v.length >= 5))]; if (!want.length) return [];
+  const vals = [...(values || [])];
+  for (const x of values || []) { const bc = String(x || '').replace(/\D/g, ''); if (bc.length >= 8) { try { const rg = issuedStore.get(bc); if (rg && rg.t) vals.push(rg.t); } catch { /* no register yet */ } } }   // a barcode: its tag ID from the issued register
+  const want = [...new Set(vals.map(keyNorm).filter((v) => v.length >= 5))]; if (!want.length) return [];
   const K = await rawArchKeys(), hits = [];
   for (const f of K) {
     const lines = []; for (const w of want) { let at = f.text.indexOf(w); while (at >= 0 && lines.length < 12) { const pre = f.text[at - 1], post = f.text[at + w.length]; if ((pre === '\n' || pre === '|') && (post === '\n' || post === '|')) { const line = f.text.slice(0, at).split('\n').length - 2; if (!lines.includes(line)) lines.push(line); } at = f.text.indexOf(w, at + w.length); } }
     if (!lines.length) continue;
-    try {
-      const d = JSON.parse(zlib.gunzipSync(await fs.readFile(path.join(RAW_ARCH_DIR, `${f.k}.json.gz`))).toString('utf8'));
-      for (const li of lines) { const r = d.rows[li]; if (r) hits.push({ src: d.src, ym: d.ym, cols: d.cols, row: r }); if (hits.length >= 12) return hits; }
-    } catch { /* skip a broken file */ }
+    const d = await rawArchLoad(f.k); if (!d) continue;
+    for (const li of lines) { const r = d.rows[li]; if (r) hits.push({ src: f.m.src, ym: f.m.ym, cols: d.cols, row: r }); if (hits.length >= 12) return hits; }
   }
   return hits;
 }
@@ -24301,6 +24382,8 @@ async function eirArchiveWrite(ym, total, rows) {
   await fs.writeFile(tmp, zlib.gzipSync(JSON.stringify({ v: 1, ym, total, at: Date.now(), rows }), { level: 9 }));
   await fs.rename(tmp, f);
   idx[ym] = { total, rows: rows.length, at: Date.now() };
+  { const d = new Date(Date.now() + 330 * 60e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 25); const cut = d.toISOString().slice(0, 7);   // v3.125.1114 — 2 years (this year + the same months a year ago)
+    for (const k of Object.keys(idx)) if (k < cut) { try { await fs.unlink(path.join(EIR_ARCH_DIR, `${k}.json.gz`)); } catch { /* gone */ } delete idx[k]; } }
   console.log(`🗄️ issuance archive: ${ym} saved (${total} tags, ${rows.length} rows)${old ? `, was ${old.total}` : ''}`);
   return { saved: true, kept: total };
 }
