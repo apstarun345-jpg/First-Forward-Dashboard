@@ -180,3 +180,41 @@ html body .btn.an-open:hover { background: #115e59 !important; border-color: #11
 .btn.an-open svg { flex: 0 0 auto; }
 @keyframes anGlow { 0% { box-shadow: 0 0 0 0 rgba(15, 118, 110, .45); } 70% { box-shadow: 0 0 0 9px rgba(15, 118, 110, 0); } 100% { box-shadow: 0 0 0 0 rgba(15, 118, 110, 0); } }
 @media (prefers-reduced-motion: reduce) { .btn.an-open { animation: none; } }
+
+/* v3.125.1117 — Issuance by month: a card a month under the summary. VC5+ opens each class; replacement and chassis in a light tone. */
+.msp-mon-card .card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 4px; }
+.msp-mon-card .card-head p { margin: 2px 0 0; }
+.msp-mon-right { margin-left: auto; }
+.msp-mon-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.msp-mon-c { border: 1px solid var(--border, #e2e8f0); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 7px; background: var(--card, #fff); min-width: 0; }
+.msp-mon-c.cur { border-color: #93c5fd; background: color-mix(in srgb, #3b82f6 6%, var(--card, #fff)); }
+.msp-mon-c.old { justify-content: center; opacity: .75; border-style: dashed; }
+.msp-mon-h { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12.5px; }
+.msp-mon-h b { white-space: nowrap; }
+.msp-mon-h small { font-weight: 600; color: var(--muted, #64748b); font-size: 11px; }
+.msp-mon-d { font-size: 11px; font-weight: 800; white-space: nowrap; }
+.msp-mon-d.up { color: #15803d; } .msp-mon-d.down { color: #b91c1c; }
+.msp-mon-n { font-size: 26px; font-weight: 800; line-height: 1.05; color: var(--text, #0f172a); }
+.msp-mon-bar { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--text, #0f172a) 10%, var(--card, #fff)); overflow: hidden; }
+.msp-mon-bar i { display: block; height: 100%; background: #1d4ed8; border-radius: 999px; }
+.msp-mon-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.msp-mon-g > * { display: flex; flex-direction: column; align-items: center; border-radius: 8px; padding: 4px 2px; border: 0; font: inherit; min-width: 0; }
+.msp-mon-g small { font-size: 10px; font-weight: 800; white-space: nowrap; }
+.msp-mon-g b { font-size: 14px; }
+.msp-mon-g > * { background: color-mix(in srgb, var(--text, #0f172a) 4%, var(--card, #fff)); color: var(--text, #0f172a); gap: 2px; }
+.msp-mon-g .vc5 { cursor: pointer; outline: 1.5px dashed #fb923c; outline-offset: -2px; }
+.msp-mon-g .vc5.on { outline-style: solid; background: #fff7ed; }
+.msp-mon-g .vc5:disabled { cursor: default; outline: 0; opacity: .7; }
+.msp-mon-x { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 3px; background: #fff7ed; border-radius: 8px; padding: 4px; }
+.msp-mon-x span { display: flex; flex-direction: column; align-items: center; border-radius: 6px; background: #fff; padding: 2px; color: #7c2d12; }
+.msp-mon-x small { font-size: 10px; font-weight: 800; } .msp-mon-x b { font-size: 12px; }
+.msp-mon-x .c-vc12 { background: #fce7f3; color: #9d174d; }
+.msp-mon-l { border-top: 1px dashed var(--border, #e2e8f0); padding-top: 6px; display: grid; gap: 3px; font-size: 11px; color: #94a3b8; }
+.msp-mon-l > div { display: flex; justify-content: space-between; }
+.msp-mon-l > div span { font-weight: 600; } .msp-mon-l > div b { color: #64748b; }
+.msp-mon-l p { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; text-align: center; }
+.msp-mon-l p span { background: color-mix(in srgb, var(--text, #0f172a) 3%, var(--card, #fff)); border: 1px solid color-mix(in srgb, var(--text, #0f172a) 7%, var(--card, #fff)); border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msp-mon-f { font-size: 11px; color: var(--muted, #64748b); margin-top: auto; }
+html[data-theme="dark"] .msp-mon-x, html[data-theme="dark"] .msp-mon-x span { background: #1e293b; color: #fed7aa; }
+@media (max-width: 1100px) { .msp-mon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .msp-mon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
