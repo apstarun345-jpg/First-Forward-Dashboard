@@ -24362,7 +24362,9 @@ async function rawArchRun() {
           if (minD > `${ym}-01`) continue;   // the sheet no longer has this month from its first day
           const next = new Date(`${ym}-01T00:00:00Z`); next.setUTCMonth(next.getUTCMonth() + 1);
           const where = `${D} >= date '${ym}-01' and ${D} < date '${next.toISOString().slice(0, 10)}'`;
-          const cnt = await rawArchQuery(S, `select count(${D}) where ${where}`), n = Number(rawCell((((cnt.rows || [])[0] || {}).c || [])[0])) || 0;
+          const cnt = await rawArchQuery(S, `select ${D}, count(${D}) where ${where} group by ${D}`);   // v3.125.1116 — the month must be there day by day, not only its first day
+          const dayN = (cnt.rows || []).length, n = (cnt.rows || []).reduce((a, r) => a + (Number(rawCell((r.c || [])[1])) || 0), 0), dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+          if (dayN < dim - 4) continue;
           const have = idx[`${S.src}-${ym}`]; if (!n || (have && have.n >= n)) continue;
           const t = await rawArchQuery(S, `select * where ${where}`);
           if ((t.rows || []).length && (!have || t.rows.length > have.n)) await rawArchSave(S, ym, t, n);
@@ -24399,17 +24401,25 @@ async function eirArchiveRead(ym) { try { const buf = await fs.readFile(path.joi
 async function eirArchiveIndex() {
   if (eirArchMemo.index) return eirArchMemo.index;
   const out = {}; let files = []; try { files = await fs.readdir(EIR_ARCH_DIR); } catch { files = []; }
-  for (const f of files) { const m = /^(\d{4}-\d{2})\.json\.gz$/.exec(f); if (!m) continue; const d = await eirArchiveRead(m[1]); if (d) out[m[1]] = { total: d.total, rows: d.rows.length, at: d.at }; }
+  for (const f of files) {
+    const m = /^(\d{4}-\d{2})\.json\.gz$/.exec(f); if (!m) continue; const d = await eirArchiveRead(m[1]); if (!d) continue;
+    const days = new Set(d.rows.map((r) => String(r[0]).slice(0, 10))).size;
+    if (days < eirMonthDays(m[1]) - 4) { try { await fs.unlink(path.join(EIR_ARCH_DIR, f)); console.log(`🗄️ issuance archive: ${m[1]} removed, it had only ${days} days`); } catch { /* keep */ } continue; }   // v3.125.1116 — a part month is not kept
+    out[m[1]] = { total: d.total, rows: d.rows.length, at: d.at, days };
+  }
   eirArchMemo.index = out; return out;
 }
+const eirMonthDays = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
 async function eirArchiveWrite(ym, total, rows) {
+  const days = new Set(rows.map((r) => String(r[0]).slice(0, 10))).size;
+  if (days < eirMonthDays(ym) - 4) return { saved: false, kept: 0, partial: days };   // v3.125.1116 — only a whole month is kept
   const idx = await eirArchiveIndex(), old = idx[ym];
   if (old && old.total >= total) return { saved: false, kept: old.total };
   await fs.mkdir(EIR_ARCH_DIR, { recursive: true });
   const f = path.join(EIR_ARCH_DIR, `${ym}.json.gz`), tmp = `${f}.tmp`;
   await fs.writeFile(tmp, zlib.gzipSync(JSON.stringify({ v: 1, ym, total, at: Date.now(), rows }), { level: 9 }));
   await fs.rename(tmp, f);
-  idx[ym] = { total, rows: rows.length, at: Date.now() };
+  idx[ym] = { total, rows: rows.length, at: Date.now(), days };
   { const d = new Date(Date.now() + 330 * 60e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 25); const cut = d.toISOString().slice(0, 7);   // v3.125.1114 — 2 years (this year + the same months a year ago)
     for (const k of Object.keys(idx)) if (k < cut) { try { await fs.unlink(path.join(EIR_ARCH_DIR, `${k}.json.gz`)); } catch { /* gone */ } delete idx[k]; } }
   console.log(`🗄️ issuance archive: ${ym} saved (${total} tags, ${rows.length} rows)${old ? `, was ${old.total}` : ''}`);
