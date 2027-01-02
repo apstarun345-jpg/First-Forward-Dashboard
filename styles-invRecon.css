@@ -208,7 +208,7 @@
 .ir-t td.ir-mob { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ir-t td.ir-mob a { color: var(--ink); text-decoration: none; font-weight: 600; } .ir-t td.ir-mob a:hover { text-decoration: underline; }
 
-/* v3.125.1133 — saved old reports */
+/* v3.125.1136 — saved old reports */
 .ir-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 4px 18px 14px; } .ir-saved > b { font-size: 13.5px; } .ir-saved > small { font-size: 12px; color: var(--muted); }
 .ir-sv { display: inline-flex; align-items: stretch; border: 1.5px solid var(--border, #d7dfeb); border-radius: 12px; overflow: hidden; background: var(--card); }
 .ir-sv.on { border-color: #15803d; background: color-mix(in srgb, #15803d 8%, var(--card)); }
