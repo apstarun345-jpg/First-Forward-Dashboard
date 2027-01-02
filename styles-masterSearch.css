@@ -220,3 +220,7 @@ html body .btn.an-open:hover { background: #115e59 !important; border-color: #11
 html[data-theme="dark"] .msp-mon-x, html[data-theme="dark"] .msp-mon-x span { background: #1e293b; color: #fed7aa; }
 @media (max-width: 1100px) { .msp-mon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .msp-mon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* v3.125.1119 — a month that comes as counts (payout sheet / GV API); VC4 and VC20 in one number until July 2026 */
+.msp-mon-g.two, .msp-mon-l p.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.msp-mon-s { margin-left: 6px; font-size: 10.5px; font-weight: 700; color: #1e3a8a; background: #dbeafe; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+html[data-theme="dark"] .msp-mon-s { background: #1e3a8a; color: #dbeafe; }
