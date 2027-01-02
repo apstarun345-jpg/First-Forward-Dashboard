@@ -9564,13 +9564,13 @@ html[data-theme="dark"] body .msp-kpi.msp-disp-box .dtb td.dt .dtb-who.team b { 
 .ms-yn-pill { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
 .ms-yn-pill.y { background: #dcfce7; color: #166534; }
 .ms-yn-pill.n { background: #fee2e2; color: #991b1b; }
-.ms-sc-g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; }
-@media (max-width: 560px) { .ms-sc-g { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.ms-sc-f { min-width: 0; display: flex; flex-direction: column; gap: 3px; position: relative; }
+.ms-sc-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.ms-sc-f { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ms-sc-v { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ms-sc-f small { font-size: 11.5px; font-weight: 600; color: #64748b; }
-.ms-sc-f b { font-size: 14.5px; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 22px; }
+.ms-sc-f b { font-size: 14.5px; font-weight: 700; color: #0f172a; word-break: break-word; }
 .ms-sc-f b.mono { font-family: ui-monospace, 'JetBrains Mono', Menlo, monospace; color: #1e40af; font-weight: 600; }
-.ms-sc-f .cp-btn { position: absolute; right: 0; bottom: 0; padding: 2px; line-height: 0; }
+.ms-sc-v .cp-btn { flex: none; padding: 3px; line-height: 0; }
 .ms-where-pill { align-self: flex-start; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
 .ms-where-pill.off { background: #e2e8f0; color: #334155; }
 .ms-where-pill.ag { background: #dcfce7; color: #166534; }
