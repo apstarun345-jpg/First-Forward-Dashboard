@@ -403,7 +403,7 @@ FF.pages = FF.pages || {};
           ? `<span class="badge ${r.cur > 0 ? 'green' : 'amber'}" title="Goal: agent ko is month active karna">⚡ ${r.cur > 0 ? 'Active ✓' : 'Activate'}</span>`
           : t ? `<div class="tgt-track"><div class="tgt-fill ${p >= 100 ? 'ok' : p >= 60 ? 'mid' : 'low'}" style="width:${Math.min(100, p)}%"></div></div><small class="dim">${p}%</small>${isActive ? ' <span class="badge amber" title="Active goal bhi set hai">⚡</span>' : ''}` : '<span class="dim">—</span>';
         const actCell = `<td class="tg-act" style="white-space:nowrap">${r.cur <= 0 || isActive ? `<button type="button" class="btn small tg-active${isActive ? ' on' : ''}" data-active="${esc(r.key)}" title="${isActive ? 'Active goal hatao' : 'Goal: is agent ko active karna (is month issuance shuru)'}">⚡ Active${isActive ? ' ✓' : ''}</button> ` : ''}<button type="button" class="btn small primary tg-save1${saved ? ' saved' : ''}" data-save1="${esc(r.key)}" title="Is agent ka target abhi save karo" ${FF.auth.isAdmin() ? '' : 'disabled'}>${saved ? '✓ 💾' : '💾 Save'}</button></td>`;
-        const g = r.growth === null ? '<span class="dim">new</span>' : U.deltaHtml(r.growth, { decimals: 0 });
+        const g = r.growth === null ? '<span class="dim">none last month</span>' : U.deltaHtml(r.growth, { decimals: 0 });
         return `<tr data-key="${esc(r.key)}">
           <td><label class="check"><input type="checkbox" data-pick ${selected.has(r.key) ? 'checked' : ''}></label></td>
           <td><b>${esc(r.name)}</b><br><small class="dim">${esc(r.tl)}</small></td>
