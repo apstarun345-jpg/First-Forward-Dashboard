@@ -25,7 +25,8 @@ html body .page-home .kpi[data-kpi-title="VC5+"], html body .kpi[data-kpi-title=
 html body .page-home .kpi[data-kpi-title="VC5"], html body .kpi[data-kpi-title="VC5"] { --ac: var(--npci-5); --cc-a: var(--npci-5); }
 html body .page-home .kpi[data-kpi-title="VC6"] { --ac: var(--npci-6); } html body .page-home .kpi[data-kpi-title="VC7"] { --ac: var(--npci-7); }
 html body .page-home .kpi[data-kpi-title="VC12"] { --ac: var(--npci-12); } html body .page-home .kpi[data-kpi-title="VC16"] { --ac: var(--npci-16); }
-html body .kpi .kpi-spark.tone-vc4 { color: var(--npci-4); } html body .kpi .kpi-spark.tone-vc20 { color: var(--npci-20); } html body .kpi .kpi-spark.tone-vc5p { color: var(--npci-5p); }
+html body .kpi .kpi-spark.tone-vc4 { color: #3c37a6; } html body .kpi .kpi-spark.tone-vc20 { color: #fb923c; } html body .kpi .kpi-spark.tone-vc5p { color: #ea580c; }
+html[data-theme="dark"] body .kpi .kpi-spark.tone-vc4 { color: #7c8df0; }
 /* v3.125.399 — rang-birange gradient tiles (VC4/VC20/VC5+) ke andar chip ka light background + safed text = label gayab. Tile ka apna rang rahe. */
 html body .msp-vc3 .npci-chip, html body .msp-vc3 small .npci-chip { background: transparent !important; border-color: transparent !important; color: #fff !important; padding: 0 !important; }
 /* v3.125.400 — VC16 (black) chip: kaala pill par text bhi dark ho jata tha (parent ka --c / color) → hamesha safed. */

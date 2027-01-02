@@ -717,7 +717,7 @@ html[data-theme="dark"] .suggest-kind.gv { background: #134e4a; color: #99f6e4; 
 .hbar-fill.high { background: #ef4444; }
 .hbar-fill.medium { background: #f59e0b; }
 .hbar-fill.low { background: #10b981; }
-.hbar-fill.vc4 { background: #2563eb; }
+.hbar-fill.vc4 { background: #3c37a6; }
 .hbar-fill.comm { background: #f59e0b; }
 /* ---------- settings ---------- */
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; margin-bottom: 12px; }

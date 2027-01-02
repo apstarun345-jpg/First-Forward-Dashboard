@@ -247,3 +247,40 @@ html[data-theme="dark"] .msp-mon-l > .rep > span { color: #c7d2fe; } html[data-t
 .msp-mon-t { margin-left: auto; border: 1px solid #bfdbfe; background: var(--card, #fff); color: #1d4ed8; font: inherit; font-weight: 700; border-radius: 999px; padding: 2px 9px; cursor: pointer; white-space: nowrap; }
 .msp-mon-t:hover { background: #1d4ed8; color: #fff; }
 .msp-mon-o { margin-left: auto; font-size: 10.5px; color: var(--muted, #64748b); }
+/* v3.125.1123 — Daily issuance (bars only) and Monthly issuance (line + bars by class) */
+.msp-iss-box, .msp-isy-box { --c4: #3c37a6; --c20: #fdba74; --c5: #ea580c; --c42: #9db4e0; --area: #e4ecf9; }
+html[data-theme="dark"] .msp-iss-box, html[data-theme="dark"] .msp-isy-box { --c4: #7c8df0; --c42: #4b5f95; --area: #1e2a4a; }
+html body .msp-in .msp-kpis > .msp-isy-box, html body .msp-kpis > .msp-isy-box { grid-column: 1 / -1 !important; }
+.msp-isy-box[hidden] { display: none !important; }
+.iss-h b { display: inline-flex; align-items: center; gap: 8px; font-size: 16px !important; font-weight: 800; color: var(--text, #0f172a); } .iss-h b span { color: var(--muted, #64748b); font-weight: 600; font-size: 13px; } .iss-h svg { color: #1e3a8a; }
+html[data-theme="dark"] .iss-h svg { color: #93c5fd; }
+.iss-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 8px 0 14px; }
+.iss-top .msp-iss-tab.on { background: var(--c4) !important; color: #fff !important; }
+.iss-key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted, #475569); }
+.iss-key span { display: inline-flex; align-items: center; gap: 6px; } .iss-key i { width: 11px; height: 11px; border-radius: 3px; }
+.iss-key .c4, .iss-st .c4 { background: var(--c4); } .iss-key .c20, .iss-st .c20 { background: var(--c20); } .iss-key .c5, .iss-st .c5 { background: var(--c5); } .iss-key .c42 { background: var(--c42); }
+.iss-plot { overflow-x: auto; padding: 8px 0 2px; }
+.iss-in { position: relative; height: 180px; min-width: 720px; }
+.iss-grid { position: absolute; left: 0; right: 0; top: 0; bottom: 24px; }
+.iss-grid span { position: absolute; left: 38px; right: 0; border-top: 1px solid var(--border, #e8eef7); } .iss-grid em { white-space: nowrap; position: absolute; right: 100%; margin-right: 8px; top: -8px; font-style: normal; font-size: 11px; color: var(--muted, #64748b); }
+.iss-days { position: absolute; left: 42px; right: 0; top: 0; bottom: 0; display: flex; gap: clamp(3px, .6vw, 8px); }
+.iss-d { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border-radius: 6px; cursor: default; }
+.iss-d:hover .iss-st { background: color-mix(in srgb, var(--c4) 7%, transparent); }
+.iss-st { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 4px 4px 0 0; } .iss-st i { display: block; flex: none; } .iss-st i:first-child { border-radius: 4px 4px 0 0; }
+.iss-d small { height: 24px; line-height: 26px; text-align: center; font-size: 12px !important; color: var(--muted, #475569); text-transform: none; letter-spacing: 0; }
+.iss-none { padding: 18px 4px; }
+.iss-sum { margin: 4px 0 10px; }
+.iss-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px; }
+.iss-two h4 { margin: 0 0 4px; font-size: 13.5px; color: var(--text, #0f172a); } .iss-two h4 small { font-size: 12px !important; font-weight: 500; color: var(--muted, #64748b); margin-left: 4px; text-transform: none; letter-spacing: 0; display: inline !important; }
+.iss-sc { overflow-x: auto; }
+.iss-svg { display: block; width: 100%; min-width: 540px; height: auto; } .iss-svg text { font-family: inherit; }
+.iss-svg .g { stroke: var(--border, #e8eef7); } .iss-svg .ax { font-size: 11px; fill: var(--muted, #64748b); } .iss-svg .mo { font-size: 12px; font-weight: 600; fill: var(--muted, #475569); } .iss-svg .mo.on { fill: #1d4ed8; }
+.iss-svg .v, .iss-svg .p { paint-order: stroke; stroke: var(--card, #fff); stroke-width: 4px; stroke-linejoin: round; } .iss-svg .v { font-size: 13px; font-weight: 700; fill: var(--text, #0f172a); } .iss-svg .p { font-size: 11px; font-weight: 700; } .iss-svg .up { fill: #15803d; } .iss-svg .dn { fill: #b91c1c; }
+html[data-theme="dark"] .iss-svg .up { fill: #4ade80; } html[data-theme="dark"] .iss-svg .dn { fill: #f87171; } html[data-theme="dark"] .iss-svg .mo.on { fill: #93c5fd; }
+.iss-svg .area { fill: var(--area); opacity: .75; } .iss-svg .ln { fill: none; stroke: var(--c4); stroke-width: 2.5; stroke-linejoin: round; } .iss-svg .dash { stroke-width: 2; stroke-dasharray: 5 5; }
+.iss-svg .pt { fill: var(--card, #fff); stroke: var(--c4); stroke-width: 2.5; } .iss-svg .pt.best { fill: var(--c4); } .iss-svg .pt.ex { stroke-dasharray: 3 2; stroke-width: 2; }
+.iss-svg .c4 { fill: var(--c4); } .iss-svg .c20 { fill: var(--c20); } .iss-svg .c5 { fill: var(--c5); } .iss-svg .c42 { fill: var(--c42); }
+.iss-svg .hit { fill: transparent; } .iss-svg .hit.on { fill: color-mix(in srgb, var(--c4) 7%, transparent); } .iss-svg g[data-iss-ym] { cursor: pointer; } .iss-svg g[data-iss-ym]:hover .hit { fill: color-mix(in srgb, var(--c4) 10%, transparent); }
+.iss-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
+@media (max-width: 1100px) { .iss-two { grid-template-columns: 1fr; } }
+.msp-iss-box { scroll-margin-top: 96px; }

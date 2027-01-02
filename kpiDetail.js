@@ -543,7 +543,7 @@ window.FF = window.FF || {};
   //    Hero + KPI tiles, quick insights, class mix, issue type, VRN type, month compare, stock,
   //    daily bars, (TL) agent-wise + agent × date, day-wise, tag list. Every number opens its rows.
   // ===================================================================================================
-  const K2_CLS = { 'VC4/20': '#2563eb', VC4: '#2563eb', VC20: '#0d9488', VC5: '#ea580c', VC6: '#d97706', VC7: '#16a34a', VC12: '#e0458a', VC16: '#475569' };
+  const K2_CLS = { 'VC4/20': '#3c37a6', VC4: '#3c37a6', VC20: '#fdba74', VC5: '#ea580c', VC6: '#d97706', VC7: '#16a34a', VC12: '#e0458a', VC16: '#475569' };
   const k2Color = (label) => K2_CLS[label] || '#64748b';
   const k2Pct = (v, t) => (t ? `${((v / t) * 100).toFixed(v / t < 0.1 && v ? 1 : 1)}%` : '0%');
   /** a clickable number: opens the same drawer filtered to exactly these rows */
@@ -627,7 +627,7 @@ window.FF = window.FF || {};
     const bar = (parts) => `<div class="k2-bar">${parts.filter((x) => x[1] > 0).map(([c, v]) => `<i style="width:${((v / (tot || 1)) * 100).toFixed(2)}%;background:${c}"></i>`).join('')}</div>`;
     const hero = `<div class="k2-hero"><span class="k2-k">${esc(isTl ? 'Team tags' : 'Tags issued')} · ${esc(o.periodShort)}</span>
       <div class="k2-big">${k2n(tot, { f: '', type: '', cls: '', vrnBucket: '', vrnKind: '', title: `${T} · all tags` }, 'k2-n-hero')}<small>tags · ${U.fmt(perDay, true)} / day</small></div>
-      ${bar([['#8b9bff', g.VC4], ['#5eead4', g.VC20], ['#fdba74', g['VC5+']]])}
+      ${bar([['#8b9bff', g.VC4], ['#fdba74', g.VC20], ['#ea580c', g['VC5+']]])}
       <div class="k2-hero-l"><span>VC4 ${k2Pct(g.VC4, o.ledgerTot)}</span><span>VC20 ${k2Pct(g.VC20, o.ledgerTot)}</span><span>VC5+ ${k2Pct(g['VC5+'], o.ledgerTot)}</span></div>
       ${ptot || tot ? `<div class="k2-vs">${U.deltaHtml(growthP, { decimals: 0 })} <small>vs ${esc(o.prevLabel)}: <b>${U.fmt(ptot)}</b></small></div>` : ''}</div>`;
     const tile = (tone, label, v, sub, drill) => `<div class="k2-tile k2-t-${tone}"><span>${esc(label)}</span><b>${k2n(v, drill)}</b><small>${sub}</small></div>`;

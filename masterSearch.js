@@ -2081,8 +2081,8 @@ FF.pages = FF.pages || {};
       const chart = (days.length && FF.charts) ? FF.charts.bars({
         labels: days.map((d) => String(d.day)), ym, height: 220, showValues: true, legendAlways: true,
         series: [
-          { name: 'VC4', values: days.map((d) => d.vc4), color: '#2563eb' },
-          { name: 'VC20', values: days.map((d) => d.vc20), color: '#fb923c' },
+          { name: 'VC4', values: days.map((d) => d.vc4), color: '#3c37a6' },
+          { name: 'VC20', values: days.map((d) => d.vc20), color: '#fdba74' },
           { name: 'VC5+', values: days.map((d) => d.vc5p), color: '#c2410c' }
         ]
       }) : '';
@@ -3846,6 +3846,7 @@ FF.pages = FF.pages || {};
     FF.app.openDrawer({ kicker: `${sc.ch === 'gv' ? 'GV' : 'FF'} dispatch ledger`, title: `${sc.title} · recent dispatches`, sub: `${U.fmt(d.totalDispatches || d.recent.length)} dispatch dates found · showing latest ${d.recent.length}`, body: `<div class="table-wrap"><table class="tbl compact"><thead><tr><th>Date</th><th>Sent to (agent · ID)</th><th class="num">Tags</th><th>Class-wise</th><th>Barcode range</th></tr></thead><tbody>${rows}</tbody></table></div>` });
   }
   // ===== 📊 v3.125.112 — Roz ka issuance (agent / TL): current · last · before-last month, hover = VC4 / VC20 / VC5+ / Replacement / Chassis =====
+  const ISS_ICO = { bar: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>', line: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg>' };
   function issBoxHtml(pr, isTl, ch) {
     const sc = { ch, isTl: !!isTl, name: pr.name || '', id: String(pr.id || pr.sub || '').trim() };
     const S = pr.smart;
@@ -3853,7 +3854,9 @@ FF.pages = FF.pages || {};
       const g = { vc4: 0, vc20: 0, vc5p: 0 }; Object.entries(S.expClasses).forEach(([c, v]) => { const k = normCls(c); g[k === 'VC4' ? 'vc4' : k === 'VC20' ? 'vc20' : 'vc5p'] += Number(v) || 0; });
       const sum = g.vc4 + g.vc20 + g.vc5p; if (sum) { const vc20 = Math.round(S.expected * g.vc20 / sum), vc5p = Math.round(S.expected * g.vc5p / sum); sc.exp = { ym: (pr.months && pr.months.cur) || '', vc4: S.expected - vc20 - vc5p, vc20, vc5p, total: S.expected }; }
     }
-    return `<div class="mp-kpi msp-kpi k12 msp-iss-box" data-msp-iss-box="${esc(JSON.stringify(sc))}"><small>📊 Daily issuance · ${ch === 'gv' ? 'GV Partner' : 'First Forward'}</small><div class="msp-iss-body"><span class="dim small">Loading…</span></div></div>`;
+    const chn = ch === 'gv' ? 'GV Partner' : 'First Forward';
+    return `<div class="mp-kpi msp-kpi k12 msp-iss-box" data-msp-iss-box="${esc(JSON.stringify(sc))}"><div class="iss-h"><b>${ISS_ICO.bar}Daily issuance <span>· ${chn}</span></b></div><div class="msp-iss-body"><span class="dim small">Loading…</span></div></div>
+      <div class="mp-kpi msp-kpi k12 msp-isy-box" data-msp-isy hidden><div class="iss-h"><b>${ISS_ICO.line}Monthly issuance <span>· ${chn}</span></b></div><div class="msp-isy-body"></div></div>`;
   }
   function issRowsFor(sc) {
     const gv = sc.ch === 'gv', nk = normName(sc.name), id = normName(sc.id);
@@ -3895,46 +3898,28 @@ FF.pages = FF.pages || {};
     const tabs = yms.map((k) => `<button type="button" class="msp-iss-tab ${k === ym ? 'on' : ''}" data-iss-ym="${k}">${esc(mName(k))} ${esc(k.slice(0, 4))}</button>`).join('');
     const { y, m } = U.ymParts(ym);
     const lab = (i) => `${String(i + 1).padStart(2, '0')} ${mName(ym)}`;
-    const tips = days.map((d, i) => `<b>${esc(lab(i))}</b><br>VC4: <b>${U.fmt(d.vc4)}</b><br>VC20: <b>${U.fmt(d.vc20)}</b><br>VC5+: <b>${U.fmt(d.vc5p)}</b><br>🔁 Replacement: <b>${U.fmt(d.rep)}</b><br>🔧 Chassis: <b>${U.fmt(d.chs)}</b><br>Total: <b>${U.fmt(d.total)}</b>`);
-    const chart = FF.charts ? FF.charts.bars({
-      labels: days.map((_, i) => String(i + 1)), tipLabels: days.map((_, i) => lab(i)), tips, height: 190, showValues: true, ym,
-      // 🌈 v3.125.271 — roz ka bar class ke rang me: VC4 neela · VC20 halka orange · VC5+ gehra orange
-      // v3.125.755 — owner's colours: VC4 NPCI violet · VC20 light orange · VC5+ dark orange
-      series: [{ name: 'VC4', values: days.map((d) => d.vc4), color: '#3a6aed', force: true }, { name: 'VC20', values: days.map((d) => d.vc20), color: '#fdba74', force: true }, { name: 'VC5+', values: days.map((d) => d.vc5p), color: '#c2410c', force: true }],
-      legendAlways: true
-    }) : '';
-    const active = days.filter((d) => d.total > 0).length;
-    // v3.125.115 — Run-rate table: per day (calendar din) + month-end expected; pichhle months ke per-day se tulna
-    const today = new Date();
-    // v3.125.1102 — "running" only while the calendar month is still on. On the 1st the report month is last month, which is
-    // complete: per day = issued ÷ all its days (it was ÷ 1 day, so per day and month-end looked 30 times too high).
-    const isCur = ym === U.ymKey(today);
-    const elapsed = isCur ? Math.max(1, Math.min(n, sc.ch === 'gv' ? today.getDate() : today.getDate() - 1)) : n;
-    const prevYm = U.prevMonthKey(ym), pn = U.daysInMonth(prevYm);
-    const prevSum = { vc4: 0, vc20: 0, vc5p: 0, total: 0 };
-    for (const r of rows) { if (r.ym !== prevYm) continue; const q = Number(r.n) || 0; prevSum.total += q; if (r.group === 'VC4') prevSum.vc4 += q; else if (r.group === 'VC20') prevSum.vc20 += q; else prevSum.vc5p += q; }
-    const rr = (v, d) => (d ? v / d : 0);
-    const f1 = (v) => (v >= 10 ? U.fmt(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1));
-    const ex = isCur && sc.exp && sc.exp.ym === ym ? sc.exp : null;
-    const rrRow = (cls, label, k) => {
-      const v = sum(k), rate = rr(v, elapsed), prate = rr(prevSum[k], pn);
-      const ch = prate ? Math.round(((rate - prate) / prate) * 100) : null;
-      const chHtml = ch === null ? '<span class="dim">—</span>' : `<span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}%</span>`;
-      return `<tr class="${cls}"><th>${label}</th><td>${U.fmt(v)}</td><td><b>${f1(rate)}</b></td>${isCur ? `<td><b>${U.fmt(ex ? ex[k] : Math.round(rate * n))}</b></td>` : ''}<td>${f1(prate)}</td><td>${chHtml}</td></tr>`;
-    };
-    const rrTable = `<div class="msp-rr-wrap"><table class="msp-rr"><thead><tr><th>Run-rate</th><th>Issued</th><th>Per day</th>${isCur ? '<th>Expected month-end</th>' : ''}<th>${esc(mName(prevYm))} per day</th><th>vs ${esc(mName(prevYm))}</th></tr></thead><tbody>
-      ${rrRow('vc4', 'VC4', 'vc4')}${rrRow('vc20', 'VC20', 'vc20')}${rrRow('vc5p', 'VC5+', 'vc5p')}${rrRow('tot', 'Total', 'total')}
-    </tbody></table><div class="dim small">Per day = issued ÷ ${elapsed} days${isCur ? ` (1–${elapsed} ${esc(mName(ym))}${sc.ch === 'gv' ? '' : ' · FF data T+1'})` : ''} · ${esc(mName(prevYm))} = full month ÷ ${pn} days${ex ? ' · Expected month-end = pace of the last 28 days, the last 7 count double' : ''}</div></div>`;
-    const chip = (cls, k, v) => `<span class="msp-iss-chip ${cls}"><i>${k}</i><b>${U.fmt(v)}</b></span>`;
-    body.innerHTML = `<div class="msp-iss-head"><div class="msp-iss-tabs">${tabs}</div><div class="msp-iss-chips">${chip('vc4', 'VC4', sum('vc4'))}${chip('vc20', 'VC20', sum('vc20'))}${chip('vc5p', 'VC5+', sum('vc5p'))}${chip('rep', '🔁 Replace', sum('rep'))}${chip('chs', '🔧 Chassis', sum('chs'))}${chip('tot', `Total · ${active} days`, sum('total'))}</div></div>
-      ${rrTable}
-      ${sum('total') ? chart : `<div class="dim small" style="padding:18px 4px">${monCover(ym, monOldest(sc.ch)) ? `The day by day rows of ${esc(mName(ym))} ${y} are no longer on the site. Its total is in Issuance by month and in the bars below.` : `No issuance in ${esc(mName(ym))} ${y}.`}</div>`}
-      ${!allMonths() ? '' : issYearHtml(rows, last12, ym, mName, histFor(sc, rows, () => { if (box.isConnected) { try { issRender(box); } catch { /* next repaint */ } } }), monOldest(sc.ch))}`;
-    void m;
+    // v3.125.1123 — bars only: the run-rate table and the count chips are gone, a day's numbers show on hover / tap
+    const top = issTop(Math.max(0, ...days.map((d) => d.total))), pc = (v) => `${((v / top.max) * 100).toFixed(2)}%`;
+    const bars = days.map((d, i) => `<div class="iss-d" tabindex="0" aria-label="${esc(lab(i))}: ${U.fmt(d.total)} tags" data-tip="${esc(`<b>${esc(lab(i))}</b><br>Total: <b>${U.fmt(d.total)}</b><br>VC4: <b>${U.fmt(d.vc4)}</b><br>VC20: <b>${U.fmt(d.vc20)}</b><br>VC5+: <b>${U.fmt(d.vc5p)}</b><br>Replacement: <b>${U.fmt(d.rep)}</b><br>Chassis: <b>${U.fmt(d.chs)}</b>`)}"><span class="iss-st">${d.vc5p ? `<i class="c5" style="height:${pc(d.vc5p)}"></i>` : ''}${d.vc20 ? `<i class="c20" style="height:${pc(d.vc20)}"></i>` : ''}${d.vc4 ? `<i class="c4" style="height:${pc(d.vc4)}"></i>` : ''}</span><small>${i + 1}</small></div>`).join('');
+    const chart = `<div class="iss-plot"><div class="iss-in"><div class="iss-grid" aria-hidden="true">${top.ticks.map((v) => `<span style="bottom:${pc(v)}"><em>${U.fmt(v)}</em></span>`).join('')}</div><div class="iss-days">${bars}</div></div></div>`;
+    const old = monCover(ym, monOldest(sc.ch));
+    body.innerHTML = `<div class="iss-top"><div class="msp-iss-tabs">${tabs}</div>${issKey(false)}</div>${sum('total') ? chart : `<div class="dim small iss-none">${old ? `The day by day rows of ${esc(mName(ym))} ${y} are no longer on the site.` : `No issuance in ${esc(mName(ym))} ${y}.`}</div>`}`;
+    const yb = box.nextElementSibling && box.nextElementSibling.matches('[data-msp-isy]') ? box.nextElementSibling : null;
+    if (yb) {
+      const h = allMonths() ? issYearHtml(rows, last12, ym, mName, histFor(sc, rows, () => { if (box.isConnected) { try { issRender(box); } catch { /* next repaint */ } } }), monOldest(sc.ch), sc.exp) : '';
+      yb.hidden = !h; yb.querySelector('.msp-isy-body').innerHTML = h;
+    }
   }
+  /** Axis: a round top and its steps for a largest value. */
+  function issTop(mx) {
+    if (!(mx > 0)) return { max: 4, ticks: [0, 1, 2, 3, 4] };
+    const raw = mx / 4, e = 10 ** Math.floor(Math.log10(raw)), step = Math.max(1, [1, 2, 2.5, 5, 10].map((k) => k * e).find((k) => k >= raw && (k >= 10 || Number.isInteger(k))) || 10 * e), n = Math.ceil(mx / step);
+    return { max: n * step, ticks: Array.from({ length: n + 1 }, (_, i) => i * step) };
+  }
+  const issKey = (combo) => `<div class="iss-key"><span><i class="c4"></i>VC4</span><span><i class="c20"></i>VC20</span><span><i class="c5"></i>VC5+</span>${combo ? '<span><i class="c42"></i>VC4 and VC20 together</span>' : ''}</div>`;
   /** 🗄️ v3.125.1114/1115 — the person's last 12 months: bars split by class (VC4 · VC20 · VC5+), tap a month to open it above.
    *  Under it: replacement rate, commercial share then → now, first tag, best month and the longest gap without a sale. */
-  function issYearHtml(rows, last12, on, mName, H, from) {
+  function issYearHtml(rows, last12, on, mName, H, from, exp) {
     const M = {}; for (const k of last12) M[k] = { t: 0, vc4: 0, vc20: 0, vc5: 0, rep: 0 };
     const all = { t: 0, rep: 0 }, days = new Set(); let first = '', bestK = '';
     for (const r of rows) {
@@ -3949,7 +3934,7 @@ FF.pages = FF.pages || {};
     for (const k of last12) { const h = histOf(H, k, from, M[k].t); if (!h || !h.t) continue; all.t += h.t - M[k].t; all.rep -= M[k].rep; repOf -= M[k].t; const rp = h.r ? h.r.reduce((a, b) => a + (b || 0), 0) : 0; if (h.r) { all.rep += rp; repOf += h.t; } M[k] = { t: h.t, vc4: h.v[0], vc20: h.v[1], vc5: h.v[2] + (h.v[3] || 0), rep: rp, hist: 1, combo: h.combo }; }
     const have = last12.filter((k) => M[k].t > 0); if (have.length < 2) return '';
     for (const k of have) if (!bestK || M[k].t > M[bestK].t) bestK = k;
-    const max = Math.max(...last12.map((k) => M[k].t)), avg = all.t / have.length;
+    const avg = all.t / have.length;
     const cur = last12[last12.length - 1], { y, m } = U.ymParts(cur), lyKey = `${y - 1}-${String(m).padStart(2, '0')}`;
     let ly = 0; for (const r of rows) if (r.ym === lyKey) ly += Number(r.n) || 0;
     const full = (k) => { const p = U.ymParts(k); return `${mName(k)} ${p.y}`; };
@@ -3957,7 +3942,6 @@ FF.pages = FF.pages || {};
     for (let i = 1; i < sorted.length; i++) { const d = Math.round((new Date(sorted[i]) - new Date(sorted[i - 1])) / 864e5) - 1; if (d > gap) { gap = d; gapFrom = sorted[i - 1]; } }
     const repPct = repOf ? (all.rep / repOf) * 100 : 0;
     const comm = (k) => (M[k].t ? Math.round(((M[k].vc5) / M[k].t) * 100) : null), c0 = comm(have[0]), c1 = comm(have[have.length - 1]);
-    const seg = (v, t, cls) => (v ? `<i class="${cls}" style="height:${((v / t) * 100).toFixed(1)}%"></i>` : '');
     const niceDay = (k) => new Date(k).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const facts = [
       [`Replacement ${repPct.toFixed(1)}%`, `${U.fmt(all.rep)} of ${U.fmt(repOf)} tags in these months were replacements`, repPct >= 10 ? 'bad' : repPct >= 5 ? 'warn' : ''],
@@ -3966,9 +3950,34 @@ FF.pages = FF.pages || {};
       [`Best month ${full(bestK)} · ${U.fmt(M[bestK].t)}`, 'The month with the most tags', ''],
       gap >= 3 ? [`Longest gap ${gap} days`, `No tag for ${gap} days after ${niceDay(gapFrom)}`, gap >= 14 ? 'warn' : ''] : null
     ].filter(Boolean);
-    return `<div class="msp-year"><div class="msp-year-h"><b>Last 12 months</b><span class="dim small">${U.fmt(all.t)} tags · average ${U.fmt(Math.round(avg))} a month${ly ? ` · ${esc(full(lyKey))}: ${U.fmt(ly)}` : ''}</span><span class="msp-year-key"><i class="vc4"></i>VC4<i class="vc20"></i>VC20<i class="vc5"></i>VC5+</span></div>
-      <div class="msp-year-bars" role="list">${last12.map((k) => { const o = M[k], h = max ? Math.max(o.t ? 4 : 0, Math.round((o.t / max) * 100)) : 0; return `<button type="button" role="listitem" class="msp-year-col${k === on ? ' on' : ''}" data-iss-ym="${k}" title="${esc(full(k))}: ${U.fmt(o.t)} tags · ${o.combo ? `VC4 and VC20 ${U.fmt(o.vc4)}` : `VC4 ${U.fmt(o.vc4)} · VC20 ${U.fmt(o.vc20)}`} · VC5+ ${U.fmt(o.vc5)}${o.rep ? ` · replacement ${U.fmt(o.rep)}` : ''}"><span class="msp-year-v">${o.t ? U.fmt(o.t) : ''}</span><span class="msp-year-stack" style="height:${h}%">${seg(o.vc5, o.t, 'vc5')}${seg(o.vc20, o.t, 'vc20')}${seg(o.vc4, o.t, 'vc4')}</span><small>${esc(mName(k))}${k.endsWith('-01') ? ` ${esc(k.slice(2, 4))}` : ''}</small></button>`; }).join('')}</div>
-      <div class="msp-year-facts">${facts.map(([t, tip, tone]) => `<span class="msp-fact ${tone}" title="${esc(tip)}">${esc(t)}</span>`).join('')}</div></div>`;
+    // v3.125.1123 — the same months twice: a line for the trend, stacked bars for the classes
+    const L = last12.slice(last12.indexOf(have[0])), n = L.length, run = cur === U.ymKey(new Date()), expN = run && exp && exp.ym === cur && exp.total > M[cur].t ? exp.total : 0;
+    const A = issTop(Math.max(expN, ...L.map((k) => M[k].t))), W = 640, HH = 240, l = 44, r = 16, b = 28, cw = (W - l - r) / n, X = (i) => l + cw * (i + 0.5), hasDays = (k) => !M[k].hist && M[k].t > 0;
+    const grid = (Y) => A.ticks.map((v) => `<line class="g" x1="${l}" x2="${W - r}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="ax" x="${l - 7}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${v >= 10000 ? U.fmtShort(v) : U.fmt(v)}</text>`).join('');
+    const names = L.map((k, i) => `<text class="mo${k === on ? ' on' : ''}" x="${X(i).toFixed(1)}" y="${HH - 8}" text-anchor="middle">${esc(mName(k).slice(0, 3))}${k.endsWith('-01') ? ` ${esc(k.slice(2, 4))}` : ''}</text>`).join('');
+    const tip = (k) => { const o = M[k]; return esc(`<b>${esc(full(k))}</b><br>Total: <b>${U.fmt(o.t)}</b><br>${o.combo ? `VC4 and VC20: <b>${U.fmt(o.vc4)}</b>` : `VC4: <b>${U.fmt(o.vc4)}</b><br>VC20: <b>${U.fmt(o.vc20)}</b>`}<br>VC5+: <b>${U.fmt(o.vc5)}</b>${o.rep ? `<br>Replacement: <b>${U.fmt(o.rep)}</b>` : ''}`); };
+    const tap = (k) => (hasDays(k) ? ` data-iss-ym="${k}" role="button" tabindex="0" aria-label="Open the days of ${esc(full(k))}"` : '');
+    const line = (() => {
+      const t = 42, Y = (v) => t + (HH - t - b) * (1 - v / A.max), P = L.map((k, i) => [X(i), Y(M[k].t), k]), F = expN ? P.slice(0, -1) : P;
+      const d = F.map(([x, y2], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y2.toFixed(1)}`).join(' ');
+      const pts = F.map(([x, y2, k], i) => {
+        const v = M[k].t, pv = i ? M[F[i - 1][2]].t : 0, nx = i < F.length - 1 ? M[F[i + 1][2]].t : null, ch = pv ? Math.round(((v - pv) / pv) * 100) : null;
+        const low = i > 0 && nx !== null && v < pv && v < nx && y2 + 40 < HH - b, y3 = low ? y2 + 21 : y2 - (ch === null ? 12 : 26), y4 = low ? y2 + 35 : y2 - 12;
+        return `<g data-tip="${tip(k)}"${tap(k)}><rect class="hit" x="${(x - cw / 2).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${HH}"/><circle class="pt${k === bestK ? ' best' : ''}" cx="${x.toFixed(1)}" cy="${y2.toFixed(1)}" r="${k === bestK ? 5.5 : 4.5}"/><text class="v" x="${x.toFixed(1)}" y="${y3.toFixed(1)}" text-anchor="middle">${U.fmt(v)}</text>${ch === null ? '' : `<text class="p ${ch >= 0 ? 'up' : 'dn'}" x="${x.toFixed(1)}" y="${y4.toFixed(1)}" text-anchor="middle">${ch > 0 ? '+' : ch < 0 ? '−' : ''}${Math.abs(ch)}%</text>`}</g>`;
+      }).join('');
+      const e = expN ? [X(n - 1), Y(expN)] : null, z = F[F.length - 1];
+      return `<svg class="iss-svg" viewBox="0 0 ${W} ${HH}" role="img" aria-label="Tags per month">${grid(Y)}${F.length > 1 ? `<path class="area" d="${d} L${z[0].toFixed(1)} ${Y(0).toFixed(1)} L${F[0][0].toFixed(1)} ${Y(0).toFixed(1)} Z"/><path class="ln" d="${d}"/>` : ''}${e ? `${z ? `<path class="ln dash" d="M${z[0].toFixed(1)} ${z[1].toFixed(1)} L${e[0].toFixed(1)} ${e[1].toFixed(1)}"/>` : ''}<g data-tip="${tip(cur)}<br>${esc(`Expected: <b>${U.fmt(expN)}</b>`)}"${tap(cur)}><rect class="hit" x="${(e[0] - cw / 2).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${HH}"/><circle class="pt ex" cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="4.5"/><text class="v" x="${e[0].toFixed(1)}" y="${(e[1] - 12).toFixed(1)}" text-anchor="middle">${U.fmt(expN)}</text><text class="ax" x="${e[0].toFixed(1)}" y="${(e[1] + 20).toFixed(1)}" text-anchor="middle">expected</text></g>` : ''}${pts}${names}</svg>`;
+    })();
+    const bars = (() => {
+      const t = 26, hh = HH - t - b, Y = (v) => t + hh * (1 - v / A.max), bw = Math.min(40, cw * 0.62);
+      return `<svg class="iss-svg" viewBox="0 0 ${W} ${HH}" role="img" aria-label="Tags per month by class">${grid(Y)}${L.map((k, i) => {
+        const o = M[k]; let y2 = Y(0); const part = [[o.vc4, o.combo ? 'c42' : 'c4'], [o.vc20, 'c20'], [o.vc5, 'c5']].map(([v, c]) => { if (!v) return ''; const h = Math.max(1.5, (hh * v) / A.max); y2 -= h; return `<rect class="${c}" x="${(X(i) - bw / 2).toFixed(1)}" y="${y2.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"/>`; }).join('');
+        return `<g data-tip="${tip(k)}"${tap(k)}><rect class="hit${k === on ? ' on' : ''}" x="${(X(i) - cw / 2 + 2).toFixed(1)}" y="2" width="${(cw - 4).toFixed(1)}" height="${HH - 4}" rx="8"/>${part}${o.t ? `<text class="v" x="${X(i).toFixed(1)}" y="${(y2 - 7).toFixed(1)}" text-anchor="middle">${U.fmt(o.t)}</text>` : ''}</g>`;
+      }).join('')}${names}</svg>`;
+    })();
+    return `<p class="dim small iss-sum">${esc(full(L[0]))} – ${esc(full(cur))} · ${U.fmt(all.t)} tags · average ${U.fmt(Math.round(avg))} a month${ly ? ` · ${esc(full(lyKey))}: ${U.fmt(ly)}` : ''}</p>
+      <div class="iss-two"><div><h4>Trend <small>change from the month before</small></h4><div class="iss-sc">${line}</div></div><div><h4>By class <small>tap a month to open its days above</small></h4><div class="iss-sc">${bars}</div></div></div>
+      <div class="iss-foot">${issKey(L.some((k) => M[k].combo))}<div class="msp-year-facts">${facts.map(([t, tp, tone]) => `<span class="msp-fact ${tone}" title="${esc(tp)}">${esc(t)}</span>`).join('')}</div></div>`;
   }
   function fillIssBoxes(host) {
     const boxes = host ? host.querySelectorAll('[data-msp-iss-box]') : [];
@@ -4120,10 +4129,11 @@ FF.pages = FF.pages || {};
   document.addEventListener('click', (e) => {
     const tb = e.target && e.target.closest && e.target.closest('[data-iss-ym]');
     if (!tb) return;
-    const box = tb.closest('[data-msp-iss-box]'); if (!box) return;
+    const yb = tb.closest('[data-msp-isy]'), box = yb ? yb.previousElementSibling : tb.closest('[data-msp-iss-box]'); if (!box || !box.matches('[data-msp-iss-box]')) return;
     e.preventDefault(); e.stopPropagation();
-    box.__issYm = tb.dataset.issYm; issRender(box);
+    box.__issYm = tb.dataset.issYm; issRender(box); if (yb) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, true);
+  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.matches && e.target.matches('g[data-iss-ym]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
   // ===== 🪪 FASTag KYC box — EIR CUSTOMER_FULL_KYC (TRUE = full KYC, FALSE = not KYC): last + current month, class-wise =====
   const kycByCache = new Map();
   const kycPct = (p) => (p === null || p === undefined ? '—' : `${p.toFixed(1)}%`);
